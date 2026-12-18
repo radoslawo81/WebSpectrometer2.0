@@ -1,6 +1,7 @@
 // Engine: wires CameraCapture → pipeline (§11) → render notification
 // Independent of React; components get per-frame updates via subscribeFrame
 
+import { POA_DEVICE } from '../camera/poaBridge'
 import { CameraCapture, type FrameResult, listVideoDevices, devicesNeedPermission, requestVideoDevices } from '../camera/capture'
 import {
   AutoExposure,
@@ -140,6 +141,12 @@ camera.onFrame = (frame) => {
   for (const l of rawFrameListeners) l(frame)
 }
 
+// Bridge stopped or the camera was unplugged: show the app as disconnected (Connected stays saved for auto-reconnect)
+camera.onBridgeLost = () => {
+  void camera.disconnect()
+  setRuntime({ connected: false, fps: 0 })
+}
+
 export async function connectCamera(): Promise<void> {
   const { settings } = getState()
   if (settings.SensorType !== 'WebCam') {
@@ -147,6 +154,15 @@ export async function connectCamera(): Promise<void> {
     return
   }
   camera.roi = { startY: settings.StartY, sizeY: settings.SizeY, flipH: settings.FlipH }
+  if (settings.VideoInDevice === POA_DEVICE) {
+    // Player One camera through the local bridge (bridge/poa_bridge.py)
+    const res = await camera.connectBridge()
+    resetSpectrumData(pipeline)
+    setRuntime({ connected: true, resolution: `${res.width} x ${res.height}`, deviceLabel: res.label, fileMode: null })
+    setSettings({ Connected: true })
+    if (!hasCalibrated()) setRuntime({ showCalibrationHint: true })
+    return
+  }
   const [w, h] = settings.VideoSize.split('x').map((s) => Number.parseInt(s.trim(), 10))
   let videoDevs = await listVideoDevices()
   // Without permission the list is anonymous and the saved index would silently fall back to the

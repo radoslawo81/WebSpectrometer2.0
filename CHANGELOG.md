@@ -2,6 +2,10 @@
 
 All notable changes of WebSpectrometer2.0. Versions before 2.0.0 were published as the fork `radoslawo81/WebSpectrometer`.
 
+## Unreleased
+
+- **Player One cameras** (e.g. Neptune-M, IMX178 mono) through a small local bridge (`bridge/poa_bridge.py`, Python, official Player One SDK): pick *Player One (bridge)* in *Video input device*. Raw RAW16 frames (12–16-bit, no gamma), only the ROI rows read out from the sensor, exposure / gain / offset set from the app; the Video controls and Frame stacking windows drive the camera as with a webcam
+
 ## 2.7.0 – 2026-12-18
 
 - **Frame stacking** (*Tools → Frame stacking (long exposure)*): for weak signals beyond the camera's maximum exposure (e.g. 0.5 s). N raw frames are summed (or averaged): the signal grows ×N and random noise only ×√N. Optional dark frame (mean of N frames with the light blocked) subtracted from every frame, which removes the offset and hot pixels. Clipping is checked in every frame, live and in the result (number of clipped frames and the wavelength), and the window shows the exposure from the camera, the total exposure and the expected noise gain. The result can be saved as CSV or loaded as a spectrum
