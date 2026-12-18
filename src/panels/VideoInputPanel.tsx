@@ -3,12 +3,15 @@ import { useEffect, useState } from 'react'
 import { setSettings, useAppState } from '../app/store'
 import { useT } from '../i18n'
 import { connectCamera } from '../app/engine'
+import { POA_DEVICE, PoaBridgeError } from '../camera/poaBridge'
 import { devicesNeedPermission, listVideoDevices, requestVideoDevices } from '../camera/capture'
+import { PoaControls } from './PoaControls'
 import { ConnectButton } from '../components/ConnectButton'
 import { ToggleButton } from '../components/ToggleButton'
 
 // Web-only: map getUserMedia errors to a short hint key
 function cameraErrorKey(e: unknown): string {
+  if (e instanceof PoaBridgeError) return e.message === 'unreachable' || e.message === 'timeout' ? 'Msg_PoaBridgeOff' : 'Msg_PoaCamera'
   const name = (e as { name?: string })?.name
   if (name === 'NotAllowedError' || name === 'SecurityError') return 'Msg_CameraDenied'
   if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'Msg_CameraNotFound'
@@ -29,8 +32,9 @@ export function VideoInputPanel() {
     return () => navigator.mediaDevices.removeEventListener('devicechange', onChange)
   }, [runtime.connected])
 
-  const deviceIdx = Number.parseInt(settings.VideoInDevice, 10) || 0
-  const needPermission = devicesNeedPermission(devices)
+  const isPoa = settings.VideoInDevice === POA_DEVICE
+  const deviceIdx = isPoa ? POA_DEVICE : Number.parseInt(settings.VideoInDevice, 10) || 0
+  const needPermission = !isPoa && devicesNeedPermission(devices)
 
   const unlockDevices = async () => {
     setError('')
@@ -41,13 +45,16 @@ export function VideoInputPanel() {
     }
   }
 
+  const poaError = (e: unknown) =>
+    e instanceof PoaBridgeError && e.message !== 'unreachable' && e.message !== 'timeout' ? `: ${e.message}` : ''
+
   const connect = async () => {
     setError('')
     try {
       await connectCamera()
     } catch (e) {
       // Shown inline below the panel instead of ConnectButton's alert()
-      if ((e as Error)?.message !== 'connect cancelled') setError(t(cameraErrorKey(e)))
+      if ((e as Error)?.message !== 'connect cancelled') setError(t(cameraErrorKey(e)) + poaError(e))
     }
   }
 
@@ -66,6 +73,9 @@ export function VideoInputPanel() {
               {i} {d.label || `Camera ${i}`}
             </option>
           ))}
+          <option value={POA_DEVICE} title={t('Tip_PoaDevice')}>
+            {t('Label_PoaDevice')}
+          </option>
         </select>
         {needPermission && (
           <ToggleButton active={false} title={t('Tip_ListCameras')} onClick={() => void unlockDevices()}>
@@ -79,6 +89,7 @@ export function VideoInputPanel() {
         <div style={{ flex: 1 }} />
         <ConnectButton connect={connect} />
       </div>
+      {isPoa && runtime.connected && <PoaControls />}
       {error && <div style={{ color: 'rgb(190,0,0)', fontSize: 11, marginTop: 2 }}>{error}</div>}
     </div>
   )
