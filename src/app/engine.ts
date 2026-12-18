@@ -74,6 +74,15 @@ export function subscribeEngineEvent(cb: (e: EngineEvent) => void): () => void {
   return () => eventListeners.delete(cb)
 }
 
+// Web-only: raw camera frames (per-column brightness before averaging/IIR/resampling), for frame stacking
+type RawFrameListener = (frame: FrameResult) => void
+const rawFrameListeners = new Set<RawFrameListener>()
+
+export function subscribeRawFrame(cb: RawFrameListener): () => void {
+  rawFrameListeners.add(cb)
+  return () => rawFrameListeners.delete(cb)
+}
+
 let fpsUpdateCounter = 0
 
 camera.onFps = (fps) => {
@@ -127,6 +136,8 @@ camera.onFrame = (frame) => {
   }
 
   for (const l of frameListeners) l()
+  // After processFrame, so pipeline.binLut / nmMin / nmMax match this frame
+  for (const l of rawFrameListeners) l(frame)
 }
 
 export async function connectCamera(): Promise<void> {

@@ -14,6 +14,7 @@ import { LinesWindow } from '../panels/LinesWindow'
 import { LogWindow } from '../panels/LogWindow'
 import { AbsorbanceWindow } from '../panels/AbsorbanceWindow'
 import { HdrWindow } from '../panels/HdrWindow'
+import { StackWindow } from '../panels/StackWindow'
 import { SensorsWindow } from '../panels/SensorsWindow'
 import { ReportWindow } from '../panels/ReportWindow'
 import { FiltersPanel } from '../panels/FiltersPanel'
@@ -149,6 +150,7 @@ export function App() {
       {settings.LogVisible && <LogWindow onClose={() => setSettings({ LogVisible: false })} />}
       {settings.AbsVisible && <AbsorbanceWindow onClose={() => setSettings({ AbsVisible: false })} />}
       {settings.HdrVisible && <HdrWindow onClose={() => setSettings({ HdrVisible: false })} />}
+      {settings.StackVisible && <StackWindow onClose={() => setSettings({ StackVisible: false })} />}
       {settings.SensorsVisible && <SensorsWindow onClose={() => setSettings({ SensorsVisible: false })} />}
       {settings.ReportVisible && <ReportWindow onClose={() => setSettings({ ReportVisible: false })} />}
       <CalibrationHint onCalibrate={() => applyTrimPreset(1000, 2000, 436, 546)} />
