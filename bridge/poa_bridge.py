@@ -518,7 +518,13 @@ async def main() -> None:
         return
 
     bridge = Bridge(sdk, args.camera, DEFAULT_ORIGINS + args.allow_origin, args.any_origin, args.max_fps)
-    server = await asyncio.start_server(bridge.handle, "127.0.0.1", args.port, limit=1 << 16)
+    try:
+        server = await asyncio.start_server(bridge.handle, "127.0.0.1", args.port, limit=1 << 16)
+    except OSError as e:
+        if e.errno in (48, 98):  # EADDRINUSE (macOS, Linux)
+            raise SystemExit(f"Port {args.port} is already in use: the bridge is probably already running in another "
+                             f"Terminal window (just connect from the app), or use --port.") from None
+        raise
     print(f"Bridge listening on ws://127.0.0.1:{args.port}  (Ctrl+C to stop)")
     async with server:
         await server.serve_forever()
