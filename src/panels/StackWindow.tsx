@@ -55,12 +55,49 @@ function visibleCols(width: number) {
   return visibleWindowBounds(width, s.StartX, s.EndX)
 }
 
-// Exposure from the camera track (Image Capture spec: exposureTime in 100 µs units)
-function exposureInfo(): { manual: boolean; ms: number | null } {
-  const ts = (camera.track?.getSettings?.() ?? {}) as Record<string, unknown>
+interface Range {
+  min: number
+  max: number
+  step: number
+}
+
+// Exposure and gain from the camera track (Image Capture spec: exposureTime in 100 µs units)
+interface ExposureInfo {
+  manual: boolean
+  ms: number | null
+  canManual: boolean
+  exp: Range | null // exposureTime range (100 µs units)
+  expRaw: number | null
+  gain: Range | null
+  gainVal: number | null
+  connected: boolean
+}
+
+function isRange(v: unknown): v is Range {
+  return !!v && typeof v === 'object' && 'min' in v && 'max' in v
+}
+
+function exposureInfo(): ExposureInfo {
+  const track = camera.track
+  const ts = (track?.getSettings?.() ?? {}) as Record<string, unknown>
+  const caps = (track?.getCapabilities?.() ?? {}) as Record<string, unknown>
   const mode = ts.exposureMode
-  const et = typeof ts.exposureTime === 'number' ? ts.exposureTime / 10 : null
-  return { manual: mode === undefined ? true : mode === 'manual', ms: et }
+  const et = typeof ts.exposureTime === 'number' ? ts.exposureTime : null
+  const modes = Array.isArray(caps.exposureMode) ? (caps.exposureMode as string[]) : []
+  return {
+    manual: mode === undefined ? true : mode === 'manual',
+    ms: et !== null ? et / 10 : null,
+    canManual: modes.includes('manual'),
+    exp: isRange(caps.exposureTime) ? caps.exposureTime : null,
+    expRaw: et,
+    gain: isRange(caps.gain) ? caps.gain : null,
+    gainVal: typeof ts.gain === 'number' ? ts.gain : null,
+    connected: !!track,
+  }
+}
+
+function applyCam(c: MediaTrackConstraintSet): Promise<void> {
+  return camera.track?.applyConstraints({ advanced: [c] }).catch(() => undefined) ?? Promise.resolve()
 }
 
 export function StackWindow({ onClose }: { onClose: () => void }) {
@@ -188,6 +225,10 @@ export function StackWindow({ onClose }: { onClose: () => void }) {
     )
   }
 
+  const setCam = (c: Record<string, unknown>) => void applyCam(c as MediaTrackConstraintSet).then(() => setExpo(exposureInfo()))
+  const setManual = (on: boolean) => setCam({ exposureMode: on ? 'manual' : 'continuous' })
+  const setExposure = (raw: number) => setCam(expo.manual ? { exposureTime: raw } : { exposureMode: 'manual', exposureTime: raw })
+
   const totalS = expo.ms ? (expo.ms * frames) / 1000 : null
   const red = 'rgb(190,0,0)'
   const green = 'rgb(0,110,0)'
@@ -211,6 +252,7 @@ export function StackWindow({ onClose }: { onClose: () => void }) {
         <div style={{ fontSize: 11 }}>
           {!canRun && <div style={{ color: red }}>{t('St_NeedCamera')}</div>}
           {canRun && !expo.manual && <div style={{ color: red }}>{t('St_AutoExposure')}</div>}
+          {canRun && !expo.exp && !expo.canManual && <div style={{ color: red }}>{t('St_NoControls')}</div>}
           {canRun && expo.ms !== null && (
             <div>
               {t('St_Exposure')
@@ -228,6 +270,51 @@ export function StackWindow({ onClose }: { onClose: () => void }) {
           )}
           <div style={{ color: 'var(--text-muted)' }}>{t('St_Gain').replace('{g}', Math.sqrt(frames).toFixed(1))}</div>
         </div>
+
+        {canRun && (expo.exp || expo.canManual || expo.gain) && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11, borderTop: '1px solid var(--border, #ccc)', paddingTop: 4 }}>
+            {expo.canManual && (
+              <label style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                <input type="checkbox" checked={expo.manual} onChange={(e) => setManual(e.target.checked)} />
+                {t('St_ManualExposure')}
+              </label>
+            )}
+            {expo.exp && (
+              <div className="field-row" style={{ gap: 6, alignItems: 'center' }}>
+                <span style={{ width: 70 }}>{t('St_ExpLabel')}</span>
+                <input
+                  type="range"
+                  style={{ flex: 1 }}
+                  min={expo.exp.min}
+                  max={expo.exp.max}
+                  step={expo.exp.step || 1}
+                  value={expo.expRaw ?? expo.exp.min}
+                  onChange={(e) => setExposure(Number(e.target.value))}
+                />
+                <span style={{ width: 70, textAlign: 'right' }}>{expo.ms !== null ? `${expo.ms.toFixed(expo.ms < 10 ? 2 : 0)} ms` : '?'}</span>
+                <ToggleButton onClick={() => expo.exp && setExposure(expo.exp.max)} title={t('St_ExpMaxTip')}>
+                  {t('St_ExpMax')}
+                </ToggleButton>
+              </div>
+            )}
+            {expo.gain && (
+              <div className="field-row" style={{ gap: 6, alignItems: 'center' }}>
+                <span style={{ width: 70 }}>{t('St_GainLabel')}</span>
+                <input
+                  type="range"
+                  style={{ flex: 1 }}
+                  min={expo.gain.min}
+                  max={expo.gain.max}
+                  step={expo.gain.step || 1}
+                  value={expo.gainVal ?? expo.gain.min}
+                  onChange={(e) => setCam({ gain: Number(e.target.value) })}
+                />
+                <span style={{ width: 70, textAlign: 'right' }}>{expo.gainVal ?? '?'}</span>
+                <span style={{ width: 38 }} />
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="field-row" style={{ gap: 6 }}>
           <ToggleButton
