@@ -2,7 +2,7 @@
 
 All notable changes of WebSpectrometer2.0. Versions before 2.0.0 were published as the fork `radoslawo81/WebSpectrometer`.
 
-## Unreleased
+## 2.7.0 – 2026-12-18
 
 - **Frame stacking** (*Tools → Frame stacking (long exposure)*): for weak signals beyond the camera's maximum exposure (e.g. 0.5 s). N raw frames are summed (or averaged): the signal grows ×N and random noise only ×√N. Optional dark frame (mean of N frames with the light blocked) subtracted from every frame, which removes the offset and hot pixels. Clipping is checked in every frame, live and in the result (number of clipped frames and the wavelength), and the window shows the exposure from the camera, the total exposure and the expected noise gain. The result can be saved as CSV or loaded as a spectrum
 
