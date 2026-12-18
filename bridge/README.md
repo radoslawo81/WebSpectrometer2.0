@@ -31,7 +31,8 @@ Python packages.
    python3 bridge/poa_bridge.py
    ```
 
-   `python3 bridge/poa_bridge.py --list` only lists the cameras.
+   `python3 bridge/poa_bridge.py --list` only lists the cameras. Frames are limited to 30 fps by
+   default (`--max-fps 0` removes the limit; a short exposure on the ROI strip reaches ~200 fps).
 3. In the app pick **Player One (bridge)** in *Video input device* and press **Connect**.
    Chrome may ask to allow access to devices on the local network: allow it.
 

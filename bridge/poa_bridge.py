@@ -47,6 +47,7 @@ MAGIC = 0x46414F50  # 'POAF'
 POA_OK = 0
 POA_RAW16 = 1
 POA_EXPOSURE, POA_GAIN, POA_TEMPERATURE, POA_OFFSET = 0, 1, 3, 7
+POA_FRAME_LIMIT = 26
 POA_USB_BANDWIDTH_LIMIT = 28
 ERRORS = {
     1: "invalid index", 2: "invalid camera ID", 3: "invalid config", 4: "invalid argument", 5: "camera not opened",
@@ -125,13 +126,15 @@ class Sdk:
 class Camera:
     """Owns the SDK camera. The capture loop runs in its own thread; settings arrive from asyncio."""
 
-    def __init__(self, sdk: Sdk, index: int, on_frame, on_info, on_error):
+    def __init__(self, sdk: Sdk, index: int, on_frame, on_info, on_error, max_fps: int = 30):
         self.sdk = sdk
         self.index = index
+        self.max_fps = max_fps
         self.on_frame = on_frame
         self.on_info = on_info
         self.on_error = on_error
         self.lock = threading.Lock()
+        self.lifecycle = threading.Lock()
         self.pending_roi: tuple[int, int] | None = None
         self.pending_set: dict = {}
         self.running = False
@@ -151,17 +154,23 @@ class Camera:
             self.pending_set.update(values)
 
     def start(self) -> None:
-        if self.running:
-            return
-        self.running = True
-        self.thread = threading.Thread(target=self._run, name="poa-capture", daemon=True)
-        self.thread.start()
+        # Start/stop are serialized: the SDK crashes if a new capture thread opens the camera while the
+        # previous one is still closing it (quick disconnect + reconnect, e.g. a page reload)
+        with self.lifecycle:
+            if self.running and self.thread and self.thread.is_alive():
+                return
+            if self.thread:
+                self.thread.join()
+            self.running = True
+            self.thread = threading.Thread(target=self._run, name="poa-capture", daemon=True)
+            self.thread.start()
 
     def stop(self) -> None:
-        self.running = False
-        if self.thread:
-            self.thread.join(timeout=5)
-            self.thread = None
+        with self.lifecycle:
+            self.running = False
+            if self.thread:
+                self.thread.join()
+                self.thread = None
 
     # ---- capture thread ----
     def _open(self) -> None:
@@ -178,6 +187,8 @@ class Camera:
         sdk.check(d.POASetImageFormat(self.cam_id, POA_RAW16), "set RAW16")
         if props.isUSB3Speed:
             self._set_int(POA_USB_BANDWIDTH_LIMIT, 100, False, quiet=True)
+        # Short exposures on a small ROI reach ~200 fps; the app gains nothing above ~30 fps and the browser would only spend CPU
+        self._set_int(POA_FRAME_LIMIT, self.max_fps, False, quiet=True)
         self._apply_roi(0, 0)
 
     def _close(self) -> None:
@@ -335,12 +346,12 @@ def ws_frame(opcode: int, payload: bytes) -> bytes:
 
 
 class Bridge:
-    def __init__(self, sdk: Sdk, index: int, origins: list[str], any_origin: bool):
+    def __init__(self, sdk: Sdk, index: int, origins: list[str], any_origin: bool, max_fps: int = 30):
         self.loop = asyncio.get_running_loop()
         self.clients: set[Client] = set()
         self.origins = origins
         self.any_origin = any_origin
-        self.camera = Camera(sdk, index, self._frame_cb, self._info_cb, self._error_cb)
+        self.camera = Camera(sdk, index, self._frame_cb, self._info_cb, self._error_cb, max_fps)
         self.info_text: str | None = None
         self.frames = 0
 
@@ -414,7 +425,7 @@ class Bridge:
         if self.info_text:
             client.texts.append(self.info_text)
             client.wake.set()
-        self.camera.start()
+        await asyncio.to_thread(self.camera.start)
         sender = asyncio.create_task(self._sender(client))
         try:
             await self._receiver(reader, client)
@@ -426,8 +437,10 @@ class Bridge:
             writer.close()
             print("[bridge] client disconnected")
             if not self.clients:
-                await asyncio.to_thread(self.camera.stop)
                 self.info_text = None
+                await asyncio.to_thread(self.camera.stop)
+                if self.clients:  # someone connected while the camera was closing
+                    await asyncio.to_thread(self.camera.start)
 
     async def _sender(self, c: Client) -> None:
         try:
@@ -487,6 +500,7 @@ async def main() -> None:
     ap.add_argument("--sdk", help="path to libPlayerOneCamera.dylib (default: bridge/sdk/*/lib)")
     ap.add_argument("--allow-origin", action="append", default=[], help="extra web page origin allowed to connect")
     ap.add_argument("--any-origin", action="store_true", help="allow any web page to connect (not recommended)")
+    ap.add_argument("--max-fps", type=int, default=30, help="frame rate limit (0 = none), default 30")
     ap.add_argument("--list", action="store_true", help="list cameras and exit")
     args = ap.parse_args()
 
@@ -503,7 +517,7 @@ async def main() -> None:
     if args.list:
         return
 
-    bridge = Bridge(sdk, args.camera, DEFAULT_ORIGINS + args.allow_origin, args.any_origin)
+    bridge = Bridge(sdk, args.camera, DEFAULT_ORIGINS + args.allow_origin, args.any_origin, args.max_fps)
     server = await asyncio.start_server(bridge.handle, "127.0.0.1", args.port, limit=1 << 16)
     print(f"Bridge listening on ws://127.0.0.1:{args.port}  (Ctrl+C to stop)")
     async with server:
