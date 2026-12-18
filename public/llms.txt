@@ -15,7 +15,7 @@ WebSpectrometer2.0 is a standalone continuation of jayden-sudo/WebSpectrometer (
 - UV: UV-A share (340–400 nm), UVC/UVB/UVA/visible/IR band bar under the graph; AS7331 UV sensor (UVA/UVB/UVC in µW/cm²) over Web Serial.
 - AS7265x spectral triad (18 channels 410–940 nm in µW/cm²): live bars, show in the main graph, use as reference for the spectral response calibration. Firmware for the LILYGO T-Display-S3 supports both sensors.
 - Spectral line identification (Hg, Ar, Ne, Na, H, He, CFL phosphors, Fraunhofer); 2nd- and 3rd-order diffraction ghosts flagged instead of misidentified.
-- FWHM, spectrum comparison per band, HDR, time log, saturation warning.
+- FWHM, spectrum comparison per band, HDR, frame stacking (long exposure from N frames, dark subtraction), time log, saturation warning.
 - Transmission of glasses, filters and windows (τv, sunglass category, UV/HEV/IR blocking); absorbance with Beer–Lambert.
 - CSV/TXT export compatible with Theremino Spectrometer files, image export, HTML/PDF report.
 - Interface: English and Polish.
