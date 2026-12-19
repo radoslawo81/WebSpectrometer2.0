@@ -21,7 +21,7 @@ import {
   useGrating,
   type ApplyResult,
 } from '../app/gratingStore'
-import { binToU, coverage, dialFor, modelNm } from '../core/gratingModel'
+import { binToU, coverage, dialFor, dialForAt, modelNm } from '../core/gratingModel'
 import { findPeaks } from '../core/autocal'
 import { binToNm, nmToBin } from '../core/calibration'
 import { LINES, type LineSet } from '../core/lines'
@@ -76,6 +76,8 @@ export function GratingWindow({ onClose }: { onClose: () => void }) {
   const [choice, setChoice] = useState<Record<number, string>>({})
   const [manual, setManual] = useState({ bin: '', nm: '', order: '1' })
   const [applyMsg, setApplyMsg] = useState<ApplyResult | null>(null)
+  // Last "Fit scale to this line": the line and the dial the model needed to put it on its peak
+  const [anchor, setAnchor] = useState<{ nm: number; dial: number; reading: number | null } | null>(null)
   const [goto, setGoto] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
 
@@ -87,6 +89,7 @@ export function GratingWindow({ onClose }: { onClose: () => void }) {
     const v = parseNum(s)
     setDial(Number.isFinite(v) ? v : null)
     setApplyMsg(null)
+    setAnchor(null)
   }
 
   // Expected wavelength of a bin now: from the model at the current dial, else from the current calibration
@@ -146,6 +149,20 @@ export function GratingWindow({ onClose }: { onClose: () => void }) {
     setMsg(null)
   }
 
+  // Pin the model to one known line: find the dial at which the model puts the line exactly on its
+  // peak and set the calibration for that dial. Fixes the dial reading error (≈ 10 nm per degree)
+  const anchorTo = (i: number) => {
+    if (!fit) return
+    const nm = parseNum(pick(i))
+    if (!Number.isFinite(nm)) return
+    const d = dialForAt(g.setup, fit.params, nm, binToU(peaks[i].bin, n, flip))
+    if (d === null) return void setMsg(t('Gm_AnchorFailed'))
+    const r = applyModel(d)
+    setApplyMsg(r === 'ok' ? null : r)
+    setAnchor(r === 'ok' ? { nm, dial: d, reading: dial } : null)
+    setMsg(null)
+  }
+
   const addManual = () => {
     if (needDial() || dial === null) return
     const bin = parseNum(manual.bin)
@@ -160,6 +177,7 @@ export function GratingWindow({ onClose }: { onClose: () => void }) {
   const apply = () => {
     if (dial === null) return void setMsg(t('Gm_NeedDial'))
     setApplyMsg(applyModel(dial))
+    setAnchor(null)
   }
 
   const flipAndApply = () => {
@@ -301,9 +319,12 @@ export function GratingWindow({ onClose }: { onClose: () => void }) {
                           ))}
                         </select>
                       </td>
-                      <td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
                         <ToggleButton onClick={() => addPeak(i)} disabled={!pick(i)}>
                           {t('Gm_Add')}
+                        </ToggleButton>{' '}
+                        <ToggleButton onClick={() => anchorTo(i)} disabled={!pick(i) || !fit} title={t('Gm_AnchorTip')}>
+                          {t('Gm_Anchor')}
                         </ToggleButton>
                       </td>
                     </tr>
@@ -432,6 +453,14 @@ export function GratingWindow({ onClose }: { onClose: () => void }) {
             </label>
           </div>
           {applyMsg === 'ok' && <div style={{ color: 'rgb(0,120,0)', fontSize: 11 }}>{t('Gm_Applied')}</div>}
+          {anchor && (
+            <div style={{ color: 'rgb(0,120,0)', fontSize: 11 }}>
+              {t('Gm_Anchored')
+                .replace('{nm}', anchor.nm.toFixed(2))
+                .replace('{d}', anchor.dial.toFixed(2))
+                .replace('{off}', anchor.reading !== null ? sign(anchor.dial - anchor.reading) : '—')}
+            </div>
+          )}
           {applyMsg === 'nocamera' && <div style={{ color: 'rgb(190,0,0)', fontSize: 11 }}>{t('Gm_NoCamera')}</div>}
           {applyMsg === 'reversed' && (
             <div style={{ ...row, color: 'rgb(190,0,0)', fontSize: 11 }}>

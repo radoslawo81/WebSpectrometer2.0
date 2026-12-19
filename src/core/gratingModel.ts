@@ -110,6 +110,24 @@ export function dialFor(setup: GratingSetup, p: GratingParams, nm: number, order
   return p.zero + (p.dir * th) / RAD
 }
 
+// Dial reading at which the model puts order m of λ exactly at sensor position u (as read out,
+// before Flip H). Used to pin the model to one known line in the frame: the dial reading is the
+// least accurate input, the line position is exact. null when λ is out of reach
+export function dialForAt(setup: GratingSetup, p: GratingParams, nm: number, u: number, order = 1): number | null {
+  const th = thetaFor(setup, p.deviation, p.focal, p.sx, nm, u, order)
+  if (!Number.isFinite(th)) return null
+  let dial = p.zero + (p.dir * th) / RAD
+  // thetaFor ignores the detector tilt: polish with a few Newton steps on the full model
+  for (let i = 0; i < 4; i++) {
+    const f0 = modelNm(setup, p, dial, u, order) - nm
+    const slope = (modelNm(setup, p, dial + 0.001, u, order) - modelNm(setup, p, dial - 0.001, u, order)) / 0.002
+    if (!Number.isFinite(f0) || !Number.isFinite(slope) || slope === 0) return null
+    dial -= f0 / slope
+    if (Math.abs(f0) < 1e-6) break
+  }
+  return Number.isFinite(dial) ? dial : null
+}
+
 // Wavelength at the frame centre and at both edges for a dial reading
 export function coverage(setup: GratingSetup, p: GratingParams, dial: number): { centre: number; lo: number; hi: number; perDeg: number } {
   const a = modelNm(setup, p, dial, 0)

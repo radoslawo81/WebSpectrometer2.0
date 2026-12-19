@@ -92,6 +92,8 @@ export const LINES: RefLine[] = [
   e(978.45, 'Ar', 'Ar', 1),
   // Neon (indicator lamps, Ne discharge)
   e(540.06, 'Ne', 'Ne', 3, true),
+  e(576.44, 'Ne', 'Ne', 3),
+  e(582.02, 'Ne', 'Ne', 3),
   e(585.25, 'Ne', 'Ne', 9, true),
   e(588.19, 'Ne', 'Ne', 5, true),
   e(594.48, 'Ne', 'Ne', 6, true),

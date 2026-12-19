@@ -2,6 +2,11 @@
 
 All notable changes of WebSpectrometer2.0. Versions before 2.0.0 were published as the fork `radoslawo81/WebSpectrometer`.
 
+## 2.11.0 – 2026-12-19
+
+- Grating model: **Fit scale** next to each found line. With a known line in the frame (e.g. Hg 546.07 or Ne 585.25) the calibration is set from the model pinned so that this line lands exactly on its peak, so the dial only needs to be read roughly. On a Sol'Ex with a 2400 l/mm grating one degree is about 10 nm and a dial read by eye was off by up to ~0.7°, while lines within one frame fit the model to ~0.01 nm. The model points are not changed
+- Reference lines: Ne 576.44 and 582.02 nm (seen next to 585.25 in neon glow lamps)
+
 ## 2.10.1 – 2026-12-19
 
 - Grating model: the reference line proposed for each found line follows the current calibration / model (it was computed once at *Find lines*, so a calibration changed afterwards left wrong proposals, e.g. Hg 576.96 at the 579.07 line). Each reference line is proposed only for the closest found line
