@@ -6,7 +6,7 @@ import { ToggleButton } from '../components/ToggleButton'
 import { NumericBox } from '../components/NumericBox'
 import { MiniChart, type ChartSeries } from '../components/MiniChart'
 import { useT } from '../i18n'
-import { loadDataIntoPipeline, subscribeFrame } from '../app/engine'
+import { loadDataIntoPipeline, subscribeEngineEvent, subscribeFrame } from '../app/engine'
 import { getState, setRuntime, useAppState } from '../app/store'
 import {
   addTileFiles,
@@ -91,6 +91,40 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
   const autoRef = useRef(autoCapture)
   autoRef.current = autoCapture
   const history = useRef<number[]>([])
+  // Capture waiting for clean averaging: with Average on, the block running while the grating
+  // moved mixes two positions (lines appear twice), so the frame is taken at the end of a block
+  // that started after the grating stopped
+  const pendingRef = useRef<{ hint: number | null; fixed: boolean; blocks: number } | null>(null)
+  const [pending, setPending] = useState<number | null>(null)
+  const requestCapture = (hint: number | null, fixed: boolean, auto: boolean) => {
+    const rt = getState().runtime
+    const s = getState().settings
+    if (rt.connected && rt.fileMode === null && s.AverageEnabled) {
+      pendingRef.current = { hint, fixed, blocks: auto ? 2 : 1 }
+      setPending(pendingRef.current.blocks)
+      return
+    }
+    if (!captureTile('', hint, fixed)) setMsg(t('Mz_ErrEmpty'))
+    else setMsg(null)
+  }
+  useEffect(
+    () =>
+      subscribeEngineEvent((e) => {
+        const pc = pendingRef.current
+        if (e !== 'averageDone' || !pc) return
+        pc.blocks--
+        if (pc.blocks > 0) {
+          setPending(pc.blocks)
+          return
+        }
+        pendingRef.current = null
+        setPending(null)
+        history.current = []
+        if (!captureTile('', pc.hint, pc.fixed)) setMsg(t('Mz_ErrEmpty'))
+        else setMsg(null)
+      }),
+    [],
+  )
 
   // Live check (≈3× per second): where the current spectrum falls against the frames taken so far
   useEffect(() => {
@@ -118,20 +152,17 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
       // Auto capture: overlap at the planned value, good match, and the grating at rest (3 checks)
       const stepNm = cur.step
       const still = h.length === 3 && Math.max(...h) - Math.min(...h) < 3 * stepNm
-      if (autoRef.current && p.status === 'ok' && still && Math.abs(p.overlap - st.options.overlap) <= 0.05) {
+      if (autoRef.current && !pendingRef.current && p.status === 'ok' && still && Math.abs(p.overlap - st.options.overlap) <= 0.05) {
         history.current = []
-        captureTile('', null, false)
+        requestCapture(null, false, true)
       }
     })
   }, [])
 
   const capture = () => {
     const h = Number.parseFloat(hint.replace(',', '.'))
-    if (!captureTile('', Number.isFinite(h) ? h : null, fixedNext)) setMsg(t('Mz_ErrEmpty'))
-    else {
-      setMsg(null)
-      setHint('')
-    }
+    requestCapture(Number.isFinite(h) ? h : null, fixedNext, false)
+    setHint('')
   }
   const addFiles = async () => {
     const files = await pickFiles()
@@ -187,6 +218,7 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
     tiles.forEach((tl, i) => {
       if (previewView === 'last' && i < tiles.length - LAST_N) return
       const p = result.placements[i]
+      if (!p.included) return
       const c = tileCentre(tl)
       const n = tl.values.length
       const crop = Math.floor(n * options.edgeCrop)
@@ -224,7 +256,7 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
     </ToggleButton>
   )
 
-  const weakCount = result ? result.placements.filter((p) => p.status === 'weak' || p.status === 'failed').length : 0
+  const weakCount = result ? result.placements.filter((p) => !p.included).length : 0
   const fewLines = result ? result.placements.some((p) => (p.status === 'ok' || p.status === 'weak') && p.features < 2) : false
 
   return (
@@ -320,6 +352,9 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
               : t('Mz_LiveLost')}
           </div>
         )}
+        {pending !== null && (
+          <div style={{ fontSize: 11, color: amber }}>{t('Mz_Waiting').replace('{n}', String(pending))}</div>
+        )}
         {msg && <div style={{ fontSize: 11, color: red }}>{msg}</div>}
 
         {/* Frames */}
@@ -377,6 +412,7 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
                       textAlign: 'right',
                       borderBottom: '1px solid #eee',
                       background: i === tiles.length - 1 ? 'rgba(255, 220, 120, 0.35)' : undefined,
+                      opacity: p.included ? 1 : 0.55,
                     }}
                   >
                     <td style={{ textAlign: 'left', color: COLORS[i % COLORS.length], fontWeight: 600 }} title={tl.name}>
@@ -391,7 +427,7 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
                     <td>{p.gain.toFixed(3)}</td>
                     <td style={{ color: statusColor(p.status) }} title={t(`Mz_St_${p.status}`)}>
                       {registered
-                        ? `${p.score.toFixed(2)} · ${Math.round(p.overlap * 100)} % · ${p.features}`
+                        ? `${p.score.toFixed(2)} · ${Math.round(p.overlap * 100)} % · ${p.features}${p.included ? '' : ` · ${t('Mz_Skipped')}`}`
                         : t(p.status === 'anchor' ? 'Mz_Anchor' : 'Mz_Fixed')}
                     </td>
                     <td style={{ textAlign: 'center' }}>
@@ -436,6 +472,14 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
           <label style={{ display: 'flex', gap: 4, alignItems: 'center', marginLeft: 8 }} title={t('Mz_GainTip')}>
             <input type="checkbox" checked={options.matchGain} onChange={(e) => setMosaicOptions({ matchGain: e.target.checked })} />
             {t('Mz_Gain')}
+          </label>
+          <label style={{ display: 'flex', gap: 4, alignItems: 'center', marginLeft: 8 }} title={t('Mz_IncludeTip')}>
+            <input
+              type="checkbox"
+              checked={options.includeUncertain}
+              onChange={(e) => setMosaicOptions({ includeUncertain: e.target.checked })}
+            />
+            {t('Mz_Include')}
           </label>
           <span style={{ marginLeft: 8 }} title={t('Mz_CropTip')}>
             {t('Mz_Crop')}

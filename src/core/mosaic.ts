@@ -27,6 +27,7 @@ export interface MosaicOptions {
   fitScale: 'auto' | 'on' | 'off'
   matchGain: boolean
   edgeCrop: number // fraction of every tile dropped at each edge, 0–0.2
+  includeUncertain: boolean // also blend frames with an uncertain match (risk of doubled lines)
 }
 
 export const DEFAULT_MOSAIC_OPTIONS: MosaicOptions = {
@@ -35,6 +36,7 @@ export const DEFAULT_MOSAIC_OPTIONS: MosaicOptions = {
   fitScale: 'auto',
   matchGain: true,
   edgeCrop: 0.02,
+  includeUncertain: false,
 }
 
 export type PlaceStatus = 'anchor' | 'fixed' | 'ok' | 'weak' | 'failed'
@@ -49,6 +51,9 @@ export interface Placement {
   ambiguity: number // second-best / best correlation (close to 1 = several positions fit)
   scaleFitted: boolean
   status: PlaceStatus
+  // Blended into the mosaic. A frame that could not be placed reliably is left out: put at a guessed
+  // position it would add its lines a second time, shifted
+  included: boolean
 }
 
 export interface MosaicResult {
@@ -130,7 +135,7 @@ function buildGrid(tiles: MosaicTile[], pl: (Placement | null)[], opts: MosaicOp
   let gs = gsFixed ?? Infinity
   for (let i = 0; i < tiles.length; i++) {
     const p = pl[i]
-    if (!p) continue
+    if (!p || !p.included) continue
     const [a, b] = placedRange(tiles[i], p, opts.edgeCrop)
     lo = Math.min(lo, a)
     hi = Math.max(hi, b)
@@ -146,7 +151,7 @@ function buildGrid(tiles: MosaicTile[], pl: (Placement | null)[], opts: MosaicOp
   const w = new Float64Array(len)
   for (let i = 0; i < tiles.length; i++) {
     const p = pl[i]
-    if (!p) continue
+    if (!p || !p.included) continue
     const t = tiles[i]
     const n = t.values.length
     const c = Math.floor(n * opts.edgeCrop)
@@ -172,7 +177,7 @@ function buildGrid(tiles: MosaicTile[], pl: (Placement | null)[], opts: MosaicOp
   let h = 6
   for (let i = 0; i < tiles.length; i++) {
     const p = pl[i]
-    if (p) h = Math.max(h, Math.round((hpHalfWindow(tiles[i].values.length) * tiles[i].step) / gs))
+    if (p && p.included) h = Math.max(h, Math.round((hpHalfWindow(tiles[i].values.length) * tiles[i].step) / gs))
   }
   return { g0: lo, gs, raw, w, hp: highPass(raw, h) }
 }
@@ -411,7 +416,16 @@ function sameAxis(a: MosaicTile, b: MosaicTile): boolean {
 
 // Search range for a tile: approximate centre given, same axis as the previous frame (calibration
 // not changed while turning the grating), or its own (re)calibrated axis
-function priorFor(t: MosaicTile, prev: MosaicTile | null, prevP: Placement | null, opts: MosaicOptions): Prior {
+// learned: signed centre-to-centre step of the last reliably placed pair (the real turn of the
+// grating), frames: how many frames back the previous placed frame is
+function priorFor(
+  t: MosaicTile,
+  prev: MosaicTile | null,
+  prevP: Placement | null,
+  opts: MosaicOptions,
+  learned: number | null = null,
+  frames = 1,
+): Prior {
   const w = Math.abs(tileWidth(t))
   const cen = tileCentre(t)
   if (t.hint !== null && Number.isFinite(t.hint)) {
@@ -420,6 +434,15 @@ function priorFor(t: MosaicTile, prev: MosaicTile | null, prevP: Placement | nul
   }
   if (prev && prevP && sameAxis(t, prev)) {
     const pc = tileCentre(prev) + prevP.shift
+    const base0 = pc - cen
+    if (learned !== null) {
+      // The grating is turned by about the same amount each time: search around the measured step
+      const e = learned * frames
+      const far0 = w * (1 - MIN_OVERLAP)
+      const lo = Math.max(-far0, e - Math.max(0.3 * w, 0.5 * Math.abs(e)))
+      const hi = Math.min(far0, e + Math.max(0.3 * w, 0.5 * Math.abs(e)))
+      if (hi > lo) return { shift: base0 + e, lo: base0 + lo, hi: base0 + hi, scale: prevP.scale }
+    }
     // Search only overlaps within ±0.25 of the planned one: with few lines a far-away position can
     // match a different pair of lines just as well
     const ovHi = Math.min(0.97, opts.overlap + 0.25)
@@ -479,6 +502,7 @@ export function assembleMosaic(tiles: MosaicTile[], opts: MosaicOptions): Mosaic
     ambiguity: 0,
     scaleFitted: false,
     status,
+    included: true,
   })
   const anyFixed = tiles.some((t) => t.fixed)
   if (anyFixed) {
@@ -498,17 +522,23 @@ export function assembleMosaic(tiles: MosaicTile[], opts: MosaicOptions): Mosaic
   } else {
     pl[0] = unit('anchor')
   }
+  let learned: number | null = null
   for (let i = 0; i < tiles.length; i++) {
     if (pl[i]) continue
     const t = tiles[i]
     const g = buildGrid(tiles, pl, opts)
-    const prev = i > 0 ? tiles[i - 1] : null
-    const prior = priorFor(t, prev, i > 0 ? pl[i - 1] : null, opts)
+    // Previous frame that is part of the mosaic (skipped frames do not count as a reference)
+    let j = i - 1
+    while (j >= 0 && !(pl[j] && (pl[j] as Placement).included)) j--
+    const prev = j >= 0 ? tiles[j] : null
+    const prevP = j >= 0 ? pl[j] : null
+    const prior = priorFor(t, prev, prevP, opts, learned, i - j)
     if (!g) {
-      pl[i] = { ...unit('failed'), shift: prior.shift, scale: prior.scale, score: 0 }
+      pl[i] = { ...unit('failed'), shift: prior.shift, scale: prior.scale, score: 0, included: false }
       continue
     }
     const r = register(t, g, prior, opts, false)
+    const status = statusOf(r)
     const p: Placement = {
       shift: r.shift,
       scale: r.scale,
@@ -518,7 +548,8 @@ export function assembleMosaic(tiles: MosaicTile[], opts: MosaicOptions): Mosaic
       features: r.features,
       ambiguity: r.ambiguity,
       scaleFitted: r.scaleFitted,
-      status: statusOf(r),
+      status,
+      included: status === 'ok' || (status === 'weak' && opts.includeUncertain),
     }
     if (p.status === 'failed') {
       p.shift = prior.shift
@@ -527,9 +558,12 @@ export function assembleMosaic(tiles: MosaicTile[], opts: MosaicOptions): Mosaic
     if (opts.matchGain) {
       // Gains chain from frame to frame, so a wrong one would scale everything after it: trust the
       // overlap only when the frame is placed reliably, and keep it within ×0.5–2 of the previous frame
-      const pg = i > 0 && pl[i - 1] ? (pl[i - 1] as Placement).gain : 1
+      const pg = prevP ? prevP.gain : 1
       const gain = p.status === 'ok' || (p.status === 'weak' && p.score >= 0.6) ? gainFor(t, p, g, opts.edgeCrop) : null
       p.gain = gain !== null ? Math.min(2 * pg, Math.max(0.5 * pg, gain)) : pg
+    }
+    if (p.status === 'ok' && prev && prevP && sameAxis(t, prev)) {
+      learned = (tileCentre(t) + p.shift - (tileCentre(prev) + prevP.shift)) / (i - j)
     }
     pl[i] = p
   }
@@ -559,7 +593,10 @@ export interface LiveProbe {
 
 export function probeLive(tiles: MosaicTile[], res: MosaicResult, live: MosaicTile, opts: MosaicOptions): LiveProbe | null {
   if (tiles.length === 0) return null
-  const last = tiles.length - 1
+  // Compare with the last frame that is part of the mosaic
+  let last = tiles.length - 1
+  while (last >= 0 && !res.placements[last].included) last--
+  if (last < 0) return null
   const g = buildGrid(tiles, res.placements, opts)
   if (!g) return null
   const prior = priorFor({ ...live, hint: null }, tiles[last], res.placements[last], opts)
