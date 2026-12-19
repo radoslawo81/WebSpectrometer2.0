@@ -53,6 +53,26 @@ export class PoaBridge {
   onInfo: ((i: PoaInfo) => void) | null = null
   onClose: ((reason: string) => void) | null = null
   private sentRoi = ''
+  // Values the user just set: a periodic info message that left the bridge before the change was applied
+  // must not throw the slider back for a moment
+  private localSetAt: Partial<Record<'exposureUs' | 'gain' | 'offset', number>> = {}
+
+  private keepRecentLocal(next: PoaInfo): PoaInfo {
+    const prev = this.info
+    const now = performance.now()
+    if (prev) {
+      for (const k of ['exposureUs', 'gain', 'offset'] as const) {
+        const t = this.localSetAt[k]
+        const p = prev[k]
+        const n = next[k]
+        if (t !== undefined && now - t < 1500 && p && n) {
+          n.value = p.value
+          if (k === 'exposureUs') n.auto = p.auto
+        }
+      }
+    }
+    return next
+  }
 
   connect(url = POA_BRIDGE_URL, timeoutMs = 8000): Promise<PoaInfo> {
     this.close()
@@ -91,7 +111,7 @@ export class PoaBridge {
             return
           }
           if (msg.type === 'info') {
-            this.info = msg as PoaInfo
+            this.info = this.keepRecentLocal(msg as PoaInfo)
             this.onInfo?.(this.info)
             if (!settled) {
               settled = true
@@ -153,6 +173,10 @@ export class PoaBridge {
   set(values: { exposureUs?: number; gain?: number; offset?: number; autoExposure?: boolean }): void {
     // Optimistic local update so the UI follows at once; the bridge confirms with a fresh info message
     const i = this.info
+    const now = performance.now()
+    if (values.exposureUs !== undefined || values.autoExposure !== undefined) this.localSetAt.exposureUs = now
+    if (values.gain !== undefined) this.localSetAt.gain = now
+    if (values.offset !== undefined) this.localSetAt.offset = now
     if (i) {
       if (values.exposureUs !== undefined && i.exposureUs) {
         i.exposureUs.value = values.exposureUs
@@ -219,6 +243,14 @@ export class PoaBridge {
       readyState: 'live',
       getCapabilities,
       getSettings,
+      // Non-standard: the camera's own defaults (exposureTime in 100 µs units), used by the Default buttons
+      getDefaults: () => {
+        const i = this.info
+        const d: Record<string, number> = {}
+        if (i?.exposureUs) d.exposureTime = Math.max(1, Math.round(i.exposureUs.default / 100))
+        if (i?.gain) d.gain = i.gain.default
+        return d
+      },
       applyConstraints,
       getConstraints: () => ({}),
       stop: () => undefined,

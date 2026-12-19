@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { FloatingWindow } from '../components/FloatingWindow'
 import { camera } from '../app/engine'
 import { useT } from '../i18n'
+import { EXPO_STEPS, expoToPos, formatExposure100us, posToExpo } from '../components/exposureScale'
 // 32×32 slider icons extracted verbatim from the VB.NET Form_VideoInControls.resx (MyButton SideImage)
 import icoExposure from './icons/Exposure.png'
 import icoGain from './icons/Gain.png'
@@ -79,6 +80,11 @@ export function VideoControlsWindow({ onClose }: { onClose: () => void }) {
     localStorage.setItem('webspectrometer.videoControlsPos', JSON.stringify({ x, y }))
   }, [])
 
+  // Default value: the camera's own default when it reports one (Player One bridge), else the middle of the range
+  const defaults = ((track as unknown as { getDefaults?: () => Record<string, number> })?.getDefaults?.() ?? {}) as Record<string, number>
+  const defaultOf = (key: string, cap: CapRange) =>
+    typeof defaults[key] === 'number' ? defaults[key] : (cap.min + cap.max) / 2
+
   const rows = CONTROL_ORDER.filter((c) => {
     const cap = caps[c.key] as CapRange | undefined
     return cap && typeof cap === 'object' && 'min' in cap && 'max' in cap
@@ -112,22 +118,24 @@ export function VideoControlsWindow({ onClose }: { onClose: () => void }) {
               <span className="field-label video-control-label" title={c.label}>
                 <img className="video-control-icon" src={c.icon} alt={c.label} draggable={false} />
               </span>
+              {/* Exposure on a log scale (its range spans several decades), shown in µs / ms / s */}
               <input
                 type="range"
                 style={{ flex: 1 }}
-                min={cap.min}
-                max={cap.max}
-                step={cap.step || 1}
-                value={cur}
+                min={isExposure ? 0 : cap.min}
+                max={isExposure ? EXPO_STEPS : cap.max}
+                step={isExposure ? 1 : cap.step || 1}
+                value={isExposure ? expoToPos(cur, cap.min, cap.max) : cur}
                 disabled={autoOn}
                 onChange={(e) => {
                   // Turn off Auto before adjusting manually
                   if (c.autoKey && autoOn) apply(c.autoKey, 'manual')
-                  apply(c.key, Number(e.target.value))
+                  const v = Number(e.target.value)
+                  apply(c.key, isExposure ? posToExpo(v, cap.min, cap.max, cap.step) : v)
                 }}
               />
-              <span style={{ width: isExposure ? 90 : 46, textAlign: 'right' }} title={c.key}>
-                {isExposure ? String(cur) : Math.round(cur)}
+              <span style={{ width: isExposure ? 90 : 46, textAlign: 'right' }} title={isExposure ? `exposureTime ${cur}` : c.key}>
+                {isExposure ? formatExposure100us(cur) : Math.round(cur)}
               </span>
               {autoCap?.includes('continuous') && (
                 <label>
@@ -143,7 +151,7 @@ export function VideoControlsWindow({ onClose }: { onClose: () => void }) {
                 type="button"
                 className="toggle-btn"
                 style={{ padding: '1px 6px' }}
-                onClick={() => apply(c.key, (cap.min + cap.max) / 2)}
+                onClick={() => apply(c.key, defaultOf(c.key, cap))}
               >
                 {t('Label_Default')}
               </button>
@@ -157,7 +165,7 @@ export function VideoControlsWindow({ onClose }: { onClose: () => void }) {
             onClick={() => {
               for (const c of rows) {
                 const cap = caps[c.key] as CapRange
-                apply(c.key, (cap.min + cap.max) / 2)
+                apply(c.key, defaultOf(c.key, cap))
               }
             }}
           >

@@ -2,7 +2,13 @@
 
 All notable changes of WebSpectrometer2.0. Versions before 2.0.0 were published as the fork `radoslawo81/WebSpectrometer`.
 
-## Unreleased
+## 2.8.1 – 2026-12-19
+
+- Exposure sliders (*Video input settings*, *Frame stacking*) on a log scale and shown in µs / ms / s instead of raw 100 µs units: the whole range from 0.1 ms to 10 s is usable. *Default* sets the camera's own default exposure and gain (Player One) instead of the middle of the range
+- Player One: a value just set is no longer thrown back for a moment by a status message from the bridge
+- Bridge: clear message when the port is already in use (bridge already running)
+
+## 2.8.0 – 2026-12-18
 
 - **Player One cameras** (e.g. Neptune-M, IMX178 mono) through a small local bridge (`bridge/poa_bridge.py`, Python, official Player One SDK): pick *Player One (bridge)* in *Video input device*. Raw RAW16 frames (12–16-bit, no gamma), only the ROI rows read out from the sensor, exposure / gain / offset set from the app; the Video controls and Frame stacking windows drive the camera as with a webcam
 
