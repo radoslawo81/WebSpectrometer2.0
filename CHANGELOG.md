@@ -2,6 +2,10 @@
 
 All notable changes of WebSpectrometer2.0. Versions before 2.0.0 were published as the fork `radoslawo81/WebSpectrometer`.
 
+## 2.10.1 – 2026-12-19
+
+- Grating model: the reference line proposed for each found line follows the current calibration / model (it was computed once at *Find lines*, so a calibration changed afterwards left wrong proposals, e.g. Hg 576.96 at the 579.07 line). Each reference line is proposed only for the closest found line
+
 ## 2.10.0 – 2026-12-19
 
 - **Grating model** (*Tools → Grating model (calibration from the dial angle)*): wavelength calibration of a rotating-grating spectrograph (Sol'Ex) from the scale ring angle. Lines of known sources are recorded at a few dial angles (found automatically in the spectrum, with the nearest reference line proposed, or entered by hand; second-order lines and the zero order can be used too). The grating equation is fitted with Levenberg–Marquardt: dial zero and camera focal length, optionally the angle between the arms and the sensor tilt, with 1σ errors and per-point residuals. The model sets the calibration for any dial reading (optionally on every new reading), shows the frame's range and nm per degree, and tells where to turn the dial for a wavelength. Grating density is a parameter (3600–150 l/mm). Model and points survive a reload and can be saved / loaded as JSON

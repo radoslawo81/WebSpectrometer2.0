@@ -72,7 +72,8 @@ export function GratingWindow({ onClose }: { onClose: () => void }) {
 
   const [dialText, setDialText] = useState(g.dial !== null ? String(g.dial) : '')
   const [peaks, setPeaks] = useState<Peak[]>([])
-  const [choice, setChoice] = useState<Record<number, string>>({}) // peak index → ref line nm (string) or ''
+  // Lines picked by hand (peak index → ref line nm as string, '' = none); other peaks follow the suggestion
+  const [choice, setChoice] = useState<Record<number, string>>({})
   const [manual, setManual] = useState({ bin: '', nm: '', order: '1' })
   const [applyMsg, setApplyMsg] = useState<ApplyResult | null>(null)
   const [goto, setGoto] = useState('')
@@ -110,11 +111,23 @@ export function GratingWindow({ onClose }: { onClose: () => void }) {
   const find = () => {
     const p = currentPeaks()
     setPeaks(p)
-    const c: Record<number, string> = {}
-    p.forEach((q, i) => (c[i] = nearestRef(expectedNm(q.bin))))
-    setChoice(c)
+    setChoice({})
     setMsg(p.length ? null : t('Gm_NoPeaks'))
   }
+
+  // Suggested reference line per peak, recomputed from the current model / calibration on every
+  // render (a calibration changed after "Find lines" updates them). Each line goes only to the peak
+  // closest to it, so a line is never proposed twice
+  const suggested = useMemo(() => {
+    const cand = peaks.map((q) => {
+      const e = expectedNm(q.bin)
+      const nm = nearestRef(e)
+      return { nm, d: nm ? Math.abs(Number(nm) - e) : Infinity }
+    })
+    return cand.map((c, i) => (c.nm && cand.every((o, j) => j === i || o.nm !== c.nm || o.d > c.d || (o.d === c.d && j > i)) ? c.nm : ''))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [peaks, calibration, fit, dial, n, flip, g.setup])
+  const pick = (i: number): string => choice[i] ?? suggested[i] ?? ''
 
   const needDial = (): boolean => {
     if (dial === null) {
@@ -126,7 +139,7 @@ export function GratingWindow({ onClose }: { onClose: () => void }) {
 
   const addPeak = (i: number) => {
     if (needDial() || dial === null) return
-    const nm = parseNum(choice[i] ?? '')
+    const nm = parseNum(pick(i))
     if (!Number.isFinite(nm)) return
     const line = REF_LINES.find((l) => l.nm === nm)
     addGratingPoint({ dial, u: binToU(peaks[i].bin, n, flip), nm, order: 1, label: line ? line.label : '', use: true })
@@ -279,7 +292,7 @@ export function GratingWindow({ onClose }: { onClose: () => void }) {
                       <td style={{ textAlign: 'right' }}>{p.bin.toFixed(1)}</td>
                       <td style={{ textAlign: 'right' }}>{expectedNm(p.bin).toFixed(2)}</td>
                       <td>
-                        <select value={choice[i] ?? ''} onChange={(e) => setChoice((c) => ({ ...c, [i]: e.target.value }))} style={{ maxWidth: 200 }}>
+                        <select value={pick(i)} onChange={(e) => setChoice((c) => ({ ...c, [i]: e.target.value }))} style={{ maxWidth: 200 }}>
                           <option value="">—</option>
                           {REF_LINES.map((l) => (
                             <option key={`${l.set}${l.nm}`} value={String(l.nm)}>
@@ -289,7 +302,7 @@ export function GratingWindow({ onClose }: { onClose: () => void }) {
                         </select>
                       </td>
                       <td>
-                        <ToggleButton onClick={() => addPeak(i)} disabled={!choice[i]}>
+                        <ToggleButton onClick={() => addPeak(i)} disabled={!pick(i)}>
                           {t('Gm_Add')}
                         </ToggleButton>
                       </td>
