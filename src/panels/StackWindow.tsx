@@ -5,6 +5,7 @@ import { FloatingWindow } from '../components/FloatingWindow'
 import { ToggleButton } from '../components/ToggleButton'
 import { NumericBox } from '../components/NumericBox'
 import { useT } from '../i18n'
+import { EXPO_STEPS, expoToPos, formatExposure100us, posToExpo } from '../components/exposureScale'
 import { camera, loadDataIntoPipeline, pipeline, subscribeRawFrame } from '../app/engine'
 import { getState, setRuntime, useAppState } from '../app/store'
 import { visibleWindowBounds } from '../core/pipeline'
@@ -285,13 +286,15 @@ export function StackWindow({ onClose }: { onClose: () => void }) {
                 <input
                   type="range"
                   style={{ flex: 1 }}
-                  min={expo.exp.min}
-                  max={expo.exp.max}
-                  step={expo.exp.step || 1}
-                  value={expo.expRaw ?? expo.exp.min}
-                  onChange={(e) => setExposure(Number(e.target.value))}
+                  min={0}
+                  max={EXPO_STEPS}
+                  step={1}
+                  value={expoToPos(expo.expRaw ?? expo.exp.min, expo.exp.min, expo.exp.max)}
+                  onChange={(e) =>
+                    expo.exp && setExposure(posToExpo(Number(e.target.value), expo.exp.min, expo.exp.max, expo.exp.step))
+                  }
                 />
-                <span style={{ width: 70, textAlign: 'right' }}>{expo.ms !== null ? `${expo.ms.toFixed(expo.ms < 10 ? 2 : 0)} ms` : '?'}</span>
+                <span style={{ width: 70, textAlign: 'right' }}>{expo.expRaw !== null ? formatExposure100us(expo.expRaw) : '?'}</span>
                 <ToggleButton onClick={() => expo.exp && setExposure(expo.exp.max)} title={t('St_ExpMaxTip')}>
                   {t('St_ExpMax')}
                 </ToggleButton>
