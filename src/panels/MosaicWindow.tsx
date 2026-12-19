@@ -1,0 +1,395 @@
+// Spectrum mosaic window (web-only): capture frames at successive grating angles and stitch them
+// into one wide, high-resolution spectrum (automatic registration of every frame)
+import { useEffect, useRef, useState } from 'react'
+import { FloatingWindow } from '../components/FloatingWindow'
+import { ToggleButton } from '../components/ToggleButton'
+import { NumericBox } from '../components/NumericBox'
+import { MiniChart, type ChartSeries } from '../components/MiniChart'
+import { useT } from '../i18n'
+import { loadDataIntoPipeline, subscribeFrame } from '../app/engine'
+import { getState, setRuntime, useAppState } from '../app/store'
+import {
+  addTileFiles,
+  captureTile,
+  clearTiles,
+  currentSpectrumTile,
+  getMosaicState,
+  moveTile,
+  removeTile,
+  setMosaicOptions,
+  updateTile,
+  useMosaic,
+} from '../app/mosaicStore'
+import {
+  framesNeeded,
+  placedRange,
+  probeLive,
+  tileCentre,
+  type LiveProbe,
+  type MosaicDirection,
+  type PlaceStatus,
+} from '../core/mosaic'
+import { downloadText } from '../core/files'
+import { useWindowPos } from './useWindowPos'
+
+const COLORS = ['#1f77b4', '#d62728', '#2ca02c', '#9467bd', '#ff7f0e', '#17becf', '#8c564b', '#e377c2']
+const red = 'rgb(190,0,0)'
+const green = 'rgb(0,110,0)'
+const amber = 'rgb(170,100,0)'
+
+const statusColor = (s: PlaceStatus) => (s === 'ok' || s === 'anchor' || s === 'fixed' ? green : s === 'weak' ? amber : red)
+
+function pickFiles(): Promise<File[]> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = '.txt,.csv'
+    input.multiple = true
+    input.onchange = () => resolve(Array.from(input.files ?? []))
+    input.oncancel = () => resolve([])
+    input.click()
+  })
+}
+
+function decimate(nms: ArrayLike<number>, vals: ArrayLike<number>, max: number): [number, number][] {
+  const n = vals.length
+  const d = Math.max(1, Math.ceil(n / max))
+  const out: [number, number][] = []
+  // Keep the extreme of each block so narrow lines stay visible
+  for (let i = 0; i < n; i += d) {
+    let bi = i
+    for (let j = i; j < Math.min(n, i + d); j++) if (Math.abs(vals[j]) > Math.abs(vals[bi])) bi = j
+    out.push([nms[bi], vals[bi]])
+  }
+  return out
+}
+
+export function MosaicWindow({ onClose }: { onClose: () => void }) {
+  const t = useT()
+  const { runtime } = useAppState()
+  const { tiles, options, result } = useMosaic()
+  const [pos, onMove] = useWindowPos('mosaic', { x: 360, y: 90 })
+  const [hint, setHint] = useState('')
+  const [fixedNext, setFixedNext] = useState(false)
+  const [autoCapture, setAutoCapture] = useState(false)
+  const [range, setRange] = useState({ from: 380, to: 700 })
+  const [probe, setProbe] = useState<LiveProbe | null>(null)
+  const [frameWidth, setFrameWidth] = useState<number | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
+
+  const live = runtime.connected && runtime.fileMode === null
+  const autoRef = useRef(autoCapture)
+  autoRef.current = autoCapture
+  const history = useRef<number[]>([])
+
+  // Live check (≈3× per second): where the current spectrum falls against the frames taken so far
+  useEffect(() => {
+    let last = 0
+    return subscribeFrame(() => {
+      const now = performance.now()
+      if (now - last < 330) return
+      last = now
+      // Only the live camera: a loaded file (e.g. the mosaic itself after “Show”) is not a frame
+      const rt = getState().runtime
+      const cur = rt.connected && rt.fileMode === null ? currentSpectrumTile() : null
+      setFrameWidth(cur ? cur.step * cur.values.length : null)
+      const st = getMosaicState()
+      if (!cur || st.tiles.length === 0 || !st.result) {
+        setProbe(null)
+        history.current = []
+        return
+      }
+      const p = probeLive(st.tiles, st.result, cur, st.options)
+      setProbe(p)
+      if (!p) return
+      const h = history.current
+      h.push(p.centre)
+      if (h.length > 3) h.shift()
+      // Auto capture: overlap at the planned value, good match, and the grating at rest (3 checks)
+      const stepNm = cur.step
+      const still = h.length === 3 && Math.max(...h) - Math.min(...h) < 3 * stepNm
+      if (autoRef.current && p.status === 'ok' && still && Math.abs(p.overlap - st.options.overlap) <= 0.05) {
+        history.current = []
+        captureTile('', null, false)
+      }
+    })
+  }, [])
+
+  const capture = () => {
+    const h = Number.parseFloat(hint.replace(',', '.'))
+    if (!captureTile('', Number.isFinite(h) ? h : null, fixedNext)) setMsg(t('Mz_ErrEmpty'))
+    else {
+      setMsg(null)
+      setHint('')
+    }
+  }
+  const addFiles = async () => {
+    const files = await pickFiles()
+    if (!files.length) return
+    const bad = await addTileFiles(files)
+    setMsg(bad.length ? t('Mz_ErrFiles').replace('{f}', bad.join(', ')) : null)
+  }
+
+  const show = () => {
+    if (!result) return
+    loadDataIntoPipeline(result.nms, result.values)
+    setRuntime({ fileMode: t('Mz_FileMode').replace('{n}', String(tiles.length)), fileMeta: [] })
+  }
+  const save = () => {
+    if (!result) return
+    const head = [
+      `# Mosaic: ${tiles.length} frames  overlap planned ${Math.round(options.overlap * 100)} %`,
+      ...tiles.map((tl, i) => {
+        const p = result.placements[i]
+        const [a, b] = placedRange(tl, p, options.edgeCrop)
+        return `# frame ${i + 1} ${tl.name.replace(/[;,]/g, ' ')}: ${a.toFixed(3)}-${b.toFixed(3)} nm  shift ${p.shift.toFixed(4)} nm  scale ${p.scale.toFixed(5)}  gain ${p.gain.toFixed(4)}  match ${p.score.toFixed(3)}  ${p.status}`
+      }),
+    ]
+    const dec = result.nms.length > 1 && result.nms[1] - result.nms[0] < 0.01 ? 4 : 3
+    downloadText(
+      `mosaic_${tiles.length}x.csv`,
+      `${head.join('\n')}\nNanometers;Intensity\n${result.values.map((v, i) => `${result.nms[i].toFixed(dec)};${v.toFixed(1)}`).join('\n')}\n`,
+    )
+  }
+
+  const width = frameWidth ?? (tiles.length ? tiles[tiles.length - 1].step * tiles[tiles.length - 1].values.length : null)
+  const stepNm = width !== null ? width * (1 - options.overlap) : null
+  const need = width !== null ? framesNeeded(width, options.overlap, range.from, range.to) : null
+
+  const series: ChartSeries[] = []
+  if (result) {
+    tiles.forEach((tl, i) => {
+      const p = result.placements[i]
+      const c = tileCentre(tl)
+      const n = tl.values.length
+      const crop = Math.floor(n * options.edgeCrop)
+      const nms: number[] = []
+      const vals: number[] = []
+      for (let k = crop; k < n - crop; k++) {
+        nms.push(c + p.scale * (tl.nm0 + k * tl.step - c) + p.shift)
+        vals.push(tl.values[k] * p.gain)
+      }
+      series.push({ points: decimate(nms, vals, 500), color: COLORS[i % COLORS.length], width: 1 })
+    })
+    series.push({ points: decimate(result.nms, result.values, 1200), color: '#000', width: 1.2 })
+  }
+
+  const dirBtn = (d: MosaicDirection, label: string, tip: string) => (
+    <ToggleButton active={options.direction === d} onClick={() => setMosaicOptions({ direction: d })} title={tip}>
+      {label}
+    </ToggleButton>
+  )
+
+  const weakCount = result ? result.placements.filter((p) => p.status === 'weak' || p.status === 'failed').length : 0
+  const fewLines = result ? result.placements.some((p) => (p.status === 'ok' || p.status === 'weak') && p.features < 2) : false
+
+  return (
+    <FloatingWindow title={t('Mz_Title')} x={pos.x} y={pos.y} width={640} onMove={onMove} onClose={onClose} className="compare-window">
+      <div style={{ padding: 8, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12 }}>
+        <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t('Mz_Intro')}</div>
+
+        {/* Planning: overlap, direction, frames needed */}
+        <div className="field-row" style={{ gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span title={t('Mz_OverlapTip')}>{t('Mz_Overlap')}</span>
+          <input
+            type="range"
+            min={10}
+            max={90}
+            step={5}
+            value={Math.round(options.overlap * 100)}
+            onChange={(e) => setMosaicOptions({ overlap: Number(e.target.value) / 100 })}
+            style={{ width: 100 }}
+            title={t('Mz_OverlapTip')}
+          />
+          <span style={{ width: 36 }}>{Math.round(options.overlap * 100)} %</span>
+          <ToggleButton onClick={() => setMosaicOptions({ overlap: 0.3 })} title={t('Mz_PresetManyTip')}>
+            {t('Mz_PresetMany')}
+          </ToggleButton>
+          <ToggleButton onClick={() => setMosaicOptions({ overlap: 0.7 })} title={t('Mz_PresetFewTip')}>
+            {t('Mz_PresetFew')}
+          </ToggleButton>
+          <span style={{ marginLeft: 8 }}>{t('Mz_Direction')}</span>
+          {dirBtn(-1, '←', t('Mz_DirShorter'))}
+          {dirBtn(0, '↔', t('Mz_DirAuto'))}
+          {dirBtn(1, '→', t('Mz_DirLonger'))}
+        </div>
+        <div className="field-row" style={{ gap: 6, alignItems: 'center', fontSize: 11, flexWrap: 'wrap' }}>
+          {width !== null && stepNm !== null ? (
+            <span>
+              {t('Mz_Plan')
+                .replace('{w}', width.toFixed(1))
+                .replace('{s}', stepNm.toFixed(1))}
+            </span>
+          ) : (
+            <span style={{ color: 'var(--text-muted)' }}>{t('Mz_PlanNone')}</span>
+          )}
+          <span style={{ marginLeft: 8 }}>{t('Mz_Range')}</span>
+          <NumericBox value={range.from} min={150} max={2500} width={48} onChange={(v) => setRange((r) => ({ ...r, from: v }))} />
+          <span>–</span>
+          <NumericBox value={range.to} min={150} max={2500} width={48} onChange={(v) => setRange((r) => ({ ...r, to: v }))} />
+          <span>nm</span>
+          {need !== null && need > 0 && <span>{t('Mz_Need').replace('{n}', String(need))}</span>}
+        </div>
+
+        {/* Capture */}
+        <div className="field-row" style={{ gap: 6, alignItems: 'center', flexWrap: 'wrap', borderTop: '1px solid var(--border, #ccc)', paddingTop: 6 }}>
+          <ToggleButton onClick={capture} style={{ minWidth: 150 }} title={t('Mz_CaptureTip')}>
+            {t('Mz_Capture').replace('{n}', String(tiles.length + 1))}
+          </ToggleButton>
+          <span title={t('Mz_HintTip')}>{t('Mz_Hint')}</span>
+          <input
+            type="text"
+            inputMode="decimal"
+            value={hint}
+            placeholder="—"
+            onChange={(e) => setHint(e.target.value)}
+            style={{ width: 56 }}
+            title={t('Mz_HintTip')}
+          />
+          <span>nm</span>
+          <label style={{ display: 'flex', gap: 4, alignItems: 'center' }} title={t('Mz_FixedTip')}>
+            <input type="checkbox" checked={fixedNext} onChange={(e) => setFixedNext(e.target.checked)} />
+            {t('Mz_FixedNext')}
+          </label>
+        </div>
+        <div className="field-row" style={{ gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+          <label style={{ display: 'flex', gap: 4, alignItems: 'center' }} title={t('Mz_AutoTip')}>
+            <input type="checkbox" checked={autoCapture} disabled={!live} onChange={(e) => setAutoCapture(e.target.checked)} />
+            {t('Mz_Auto')}
+          </label>
+          <ToggleButton onClick={() => void addFiles()} title={t('Mz_AddFilesTip')}>
+            {t('Mz_AddFiles')}
+          </ToggleButton>
+          {tiles.length > 0 && (
+            <ToggleButton onClick={() => confirm(t('Mz_ClearConfirm')) && clearTiles()}>{t('Mz_Clear')}</ToggleButton>
+          )}
+        </div>
+        {live && tiles.length > 0 && (
+          <div style={{ fontSize: 11, color: probe ? statusColor(probe.status) : 'var(--text-muted)' }}>
+            {probe && probe.status !== 'failed'
+              ? t('Mz_Live')
+                  .replace('{o}', String(Math.round(probe.overlap * 100)))
+                  .replace('{t}', String(Math.round(options.overlap * 100)))
+                  .replace('{c}', probe.centre.toFixed(1))
+                  .replace('{m}', probe.score.toFixed(2)) +
+                (Math.abs(probe.overlap - options.overlap) <= 0.05 ? ` · ${t('Mz_LiveReady')}` : '')
+              : t('Mz_LiveLost')}
+          </div>
+        )}
+        {msg && <div style={{ fontSize: 11, color: red }}>{msg}</div>}
+
+        {/* Frames */}
+        {tiles.length > 0 && result && (
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
+            <thead>
+              <tr style={{ textAlign: 'right', borderBottom: '1px solid #bbb' }}>
+                <th style={{ textAlign: 'left' }}>#</th>
+                <th>{t('Mz_ColRange')}</th>
+                <th title={t('Mz_ColShiftTip')}>{t('Mz_ColShift')}</th>
+                <th title={t('Mz_ColScaleTip')}>{t('Mz_ColScale')}</th>
+                <th title={t('Mz_ColGainTip')}>{t('Mz_ColGain')}</th>
+                <th title={t('Mz_ColMatchTip')}>{t('Mz_ColMatch')}</th>
+                <th title={t('Mz_FixedTip')}>{t('Mz_ColFixed')}</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {tiles.map((tl, i) => {
+                const p = result.placements[i]
+                const [a, b] = placedRange(tl, p, options.edgeCrop)
+                const registered = p.status !== 'anchor' && p.status !== 'fixed'
+                return (
+                  <tr key={tl.id} style={{ textAlign: 'right', borderBottom: '1px solid #eee' }}>
+                    <td style={{ textAlign: 'left', color: COLORS[i % COLORS.length], fontWeight: 600 }} title={tl.name}>
+                      {i + 1}
+                      {tl.hint !== null && <span style={{ fontWeight: 400, color: 'var(--text-muted)' }}> ~{tl.hint}</span>}
+                    </td>
+                    <td>
+                      {a.toFixed(2)}–{b.toFixed(2)}
+                    </td>
+                    <td>{registered ? `${p.shift >= 0 ? '+' : ''}${p.shift.toFixed(3)}` : '—'}</td>
+                    <td>{registered ? `${p.scale.toFixed(4)}${p.scaleFitted ? '' : '*'}` : '—'}</td>
+                    <td>{p.gain.toFixed(3)}</td>
+                    <td style={{ color: statusColor(p.status) }} title={t(`Mz_St_${p.status}`)}>
+                      {registered
+                        ? `${p.score.toFixed(2)} · ${Math.round(p.overlap * 100)} % · ${p.features}`
+                        : t(p.status === 'anchor' ? 'Mz_Anchor' : 'Mz_Fixed')}
+                    </td>
+                    <td style={{ textAlign: 'center' }}>
+                      <input type="checkbox" checked={tl.fixed} onChange={(e) => updateTile(tl.id, { fixed: e.target.checked })} />
+                    </td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      <button type="button" className="toggle-btn" style={{ padding: '0 4px' }} disabled={i === 0} onClick={() => moveTile(tl.id, -1)}>
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        className="toggle-btn"
+                        style={{ padding: '0 4px' }}
+                        disabled={i === tiles.length - 1}
+                        onClick={() => moveTile(tl.id, 1)}
+                      >
+                        ↓
+                      </button>
+                      <button type="button" className="toggle-btn" style={{ padding: '0 4px' }} onClick={() => removeTile(tl.id)} title={t('Mz_Remove')}>
+                        ×
+                      </button>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        )}
+        {weakCount > 0 && <div style={{ fontSize: 11, color: amber }}>{t('Mz_WarnWeak').replace('{n}', String(weakCount))}</div>}
+        {fewLines && <div style={{ fontSize: 11, color: amber }}>{t('Mz_WarnFew')}</div>}
+
+        {result && series.length > 0 && <MiniChart series={series} width={620} height={200} xFormat={(x) => x.toFixed(x < 1000 ? 1 : 0)} />}
+
+        {/* Options */}
+        <div className="field-row" style={{ gap: 6, alignItems: 'center', flexWrap: 'wrap', fontSize: 11 }}>
+          <span title={t('Mz_ScaleTip')}>{t('Mz_Scale')}</span>
+          {(['auto', 'on', 'off'] as const).map((m) => (
+            <ToggleButton key={m} active={options.fitScale === m} onClick={() => setMosaicOptions({ fitScale: m })} title={t('Mz_ScaleTip')}>
+              {t(`Mz_Scale_${m}`)}
+            </ToggleButton>
+          ))}
+          <label style={{ display: 'flex', gap: 4, alignItems: 'center', marginLeft: 8 }} title={t('Mz_GainTip')}>
+            <input type="checkbox" checked={options.matchGain} onChange={(e) => setMosaicOptions({ matchGain: e.target.checked })} />
+            {t('Mz_Gain')}
+          </label>
+          <span style={{ marginLeft: 8 }} title={t('Mz_CropTip')}>
+            {t('Mz_Crop')}
+          </span>
+          <NumericBox
+            value={Math.round(options.edgeCrop * 100)}
+            min={0}
+            max={20}
+            defaultValue={2}
+            width={36}
+            onChange={(v) => setMosaicOptions({ edgeCrop: v / 100 })}
+          />
+          <span>%</span>
+        </div>
+
+        {result && (
+          <>
+            <div style={{ fontSize: 11 }}>
+              {t('Mz_Result')
+                .replace('{n}', String(tiles.length))
+                .replace('{a}', result.nms[0].toFixed(2))
+                .replace('{b}', result.nms[result.nms.length - 1].toFixed(2))
+                .replace('{s}', (result.nms.length > 1 ? result.nms[1] - result.nms[0] : 0).toFixed(4))}
+              {result.gapNm > 0 && <span style={{ color: red }}> · {t('Mz_Gap').replace('{g}', result.gapNm.toFixed(2))}</span>}
+            </div>
+            <div className="field-row" style={{ gap: 6, justifyContent: 'flex-end' }}>
+              <ToggleButton onClick={save}>{t('Mz_Save')}</ToggleButton>
+              <ToggleButton onClick={show}>{t('Mz_Show')}</ToggleButton>
+            </div>
+          </>
+        )}
+        <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{t('Mz_Footer')}</div>
+      </div>
+    </FloatingWindow>
+  )
+}

@@ -29,6 +29,7 @@ Bez instalacji: otwórz w przeglądarce opartej na Chromium (Chrome, Edge, Opera
 - **Porównanie** dwóch widm: zmiana całkowita i w pasmach (UV / B / G / R / IR), różnica kształtu
 - **HDR**: łączenie krótkiej i długiej ekspozycji
 - **Sumowanie klatek** (*Narzędzia → Sumowanie klatek*): suma lub średnia N klatek, gdy maksymalna ekspozycja kamery nie wystarcza dla słabych sygnałów, z odejmowaniem ciemnej klatki i ostrzeżeniem o przesyceniu każdej klatki
+- **Mozaika widma** (*Narzędzia → Mozaika widma*): sklejanie kadrów z kolejnych położeń siatki w jedno szerokie widmo o wysokiej rozdzielczości – automatyczne dopasowanie przesunięcia i dyspersji na zakładce, wyrównanie jasności, podgląd zakładki na żywo i autoprzechwytywanie, duża zakładka dla lamp z małą liczbą linii
 - **Dziennik czasowy**: natężenie, pasmo, położenie piku, CCT, luksy w czasie
 
 **Jakość światła**

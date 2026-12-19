@@ -84,6 +84,7 @@ export function MenuBar({ onAbout }: { onAbout: () => void }) {
           {item(t('Menu_Abs'), () => setSettings({ AbsVisible: true }), settings.AbsVisible)}
           {item(t('Menu_Hdr'), () => setSettings({ HdrVisible: true }), settings.HdrVisible)}
           {item(t('Menu_Stack'), () => setSettings({ StackVisible: true }), settings.StackVisible)}
+          {item(t('Menu_Mosaic'), () => setSettings({ MosaicVisible: true }), settings.MosaicVisible)}
           {item(t('Menu_Sensors'), () => setSettings({ SensorsVisible: true }), settings.SensorsVisible)}
           <div className="menu-separator" />
           {sub(

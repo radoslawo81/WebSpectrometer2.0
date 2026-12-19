@@ -133,7 +133,8 @@ const COMMON_INFO_KEYS: Record<string, string> = {
   nanometersmin: 'NanometersMin',
 }
 
-export async function loadDataText(text: string, filename: string): Promise<void> {
+// Parse a spectrum data file into wavelengths, values and the Info-window metadata lines
+export function parseDataText(text: string): { nms: number[]; values: number[]; meta: string[] } {
   const nms: number[] = []
   const values: number[] = []
   const meta: string[] = []
@@ -161,6 +162,11 @@ export async function loadDataText(text: string, filename: string): Promise<void
       }
     }
   }
+  return { nms, values, meta }
+}
+
+export async function loadDataText(text: string, filename: string): Promise<void> {
+  const { nms, values, meta } = parseDataText(text)
   if (values.length < 2) return
   loadDataIntoPipeline(nms, values)
   // LastSpectrum files do not show metadata (§10 step 3)

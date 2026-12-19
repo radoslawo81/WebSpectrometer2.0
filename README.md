@@ -29,6 +29,7 @@ No installation: open it in a Chromium-based browser (Chrome, Edge, Opera, Brave
 - **Compare** two spectra: total and per-band (UV / B / G / R / IR) change, shape difference
 - **HDR**: merge a short and a long exposure
 - **Frame stacking** (*Tools → Frame stacking*): sum or average N frames to get past the camera's maximum exposure for weak signals, with dark-frame subtraction and a per-frame clipping warning
+- **Spectrum mosaic** (*Tools → Spectrum mosaic*): stitch frames taken at successive grating angles into one wide, high-resolution spectrum – automatic shift / dispersion fit on the overlap, intensity matching, live overlap readout and auto capture, large overlap for lamps with few lines
 - **Time log**: intensity, band, peak position, CCT, lux over time
 
 **Light quality**

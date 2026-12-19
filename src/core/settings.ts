@@ -48,6 +48,7 @@ export interface Settings {
   AbsVisible: boolean
   HdrVisible: boolean
   StackVisible: boolean // Web-only: frame stacking window open
+  MosaicVisible: boolean // Web-only: spectrum mosaic (stitching) window open
   SensorsVisible: boolean // Web-only: sensor board window (AS7331 UV + AS7265x triad)
   SensorOverlay: boolean // Web-only: live sensor channels drawn over the main graph
   TriadCorr: string // Web-only: JSON of the AS7265x channel correction (see core/triadCorr), '' = none
@@ -120,6 +121,7 @@ export const DEFAULT_SETTINGS: Settings = {
   AbsVisible: false,
   HdrVisible: false,
   StackVisible: false,
+  MosaicVisible: false,
   SensorsVisible: false,
   SensorOverlay: false,
   SensorOverlayFit: true,
