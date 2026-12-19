@@ -2,6 +2,12 @@
 
 All notable changes of WebSpectrometer2.0. Versions before 2.0.0 were published as the fork `radoslawo81/WebSpectrometer`.
 
+## 2.10.0 – 2026-12-19
+
+- **Grating model** (*Tools → Grating model (calibration from the dial angle)*): wavelength calibration of a rotating-grating spectrograph (Sol'Ex) from the scale ring angle. Lines of known sources are recorded at a few dial angles (found automatically in the spectrum, with the nearest reference line proposed, or entered by hand; second-order lines and the zero order can be used too). The grating equation is fitted with Levenberg–Marquardt: dial zero and camera focal length, optionally the angle between the arms and the sensor tilt, with 1σ errors and per-point residuals. The model sets the calibration for any dial reading (optionally on every new reading), shows the frame's range and nm per degree, and tells where to turn the dial for a wavelength. Grating density is a parameter (3600–150 l/mm). Model and points survive a reload and can be saved / loaded as JSON
+- Spectrum mosaic: with a fitted grating model, a *dial* field fills the approximate centre of the next frame from the scale ring reading
+- Reference lines: new set *Lasers* – green DPSS 532.0 nm (calibration quality) and laser diodes 405 / 450 / 520 / 635 / 650 nm (approximate)
+
 ## 2.9.3 – 2026-12-19
 
 - Spectrum mosaic: no more doubled lines. A frame without a reliable match is no longer put at the planned step (where its lines appeared a second time, shifted) but left out of the mosaic and marked "skipped"; reliably placed frames are averaged where they overlap. *Use uncertain frames* blends the orange ones too

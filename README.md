@@ -30,6 +30,7 @@ No installation: open it in a Chromium-based browser (Chrome, Edge, Opera, Brave
 - **HDR**: merge a short and a long exposure
 - **Frame stacking** (*Tools → Frame stacking*): sum or average N frames to get past the camera's maximum exposure for weak signals, with dark-frame subtraction and a per-frame clipping warning
 - **Spectrum mosaic** (*Tools → Spectrum mosaic*): stitch frames taken at successive grating angles into one wide, high-resolution spectrum – automatic shift / dispersion fit on the overlap, intensity matching, live overlap readout and auto capture, large overlap for lamps with few lines
+- **Grating model** (*Tools → Grating model*): for spectrographs with a rotating grating (Sol'Ex). Record lines of known sources (Hg, Ne, Ar, green DPSS laser) at a few scale ring angles; the grating equation (dial zero, camera focal length, optionally the angle between the arms and sensor tilt) is fitted and then sets the wavelength calibration for any dial reading, tells where to turn the dial for a wavelength, and gives the spectrum mosaic the approximate centre of each frame
 - **Time log**: intensity, band, peak position, CCT, lux over time
 
 **Light quality**

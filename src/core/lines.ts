@@ -15,7 +15,7 @@ export interface RefLine {
   approx?: boolean
 }
 
-export type LineSet = 'Hg' | 'Ar' | 'Ne' | 'Na' | 'H' | 'He' | 'CFL' | 'Sun'
+export type LineSet = 'Hg' | 'Ar' | 'Ne' | 'Na' | 'H' | 'He' | 'CFL' | 'Laser' | 'Sun'
 
 export const LINE_SETS: { key: LineSet; name: string }[] = [
   { key: 'Hg', name: 'Mercury (Hg)' },
@@ -25,6 +25,7 @@ export const LINE_SETS: { key: LineSet; name: string }[] = [
   { key: 'H', name: 'Hydrogen (H)' },
   { key: 'He', name: 'Helium (He)' },
   { key: 'CFL', name: 'Fluorescent phosphors (Eu, Tb)' },
+  { key: 'Laser', name: 'Lasers (DPSS 532, diodes)' },
   { key: 'Sun', name: 'Sun: Fraunhofer & telluric' },
 ]
 
@@ -147,6 +148,14 @@ export const LINES: RefLine[] = [
   e(650.0, 'Eu', 'CFL', 3, false, true),
   e(707.0, 'Eu', 'CFL', 3, false, true),
   e(710.0, 'Eu', 'CFL', 3, false, true),
+  // Lasers. Green DPSS pointers (Nd:YVO4 / Nd:YAG doubled): 532.0 nm in air (532.1 in vacuum), stable
+  // within ~0.1 nm. Laser diodes drift ±1–3 nm with temperature and from unit to unit: approximate only
+  e(532.0, 'DPSS', 'Laser', 10, true),
+  e(405, 'LD', 'Laser', 5, false, true),
+  e(450, 'LD', 'Laser', 5, false, true),
+  e(520, 'LD', 'Laser', 5, false, true),
+  e(635, 'LD', 'Laser', 5, false, true),
+  e(650, 'LD', 'Laser', 5, false, true),
   // Sun: Fraunhofer lines and telluric (atmospheric) bands — absorption dips
   a(393.37, 'Ca II K', 7),
   a(396.85, 'Ca II H', 7),

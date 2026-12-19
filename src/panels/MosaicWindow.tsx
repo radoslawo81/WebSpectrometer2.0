@@ -31,6 +31,8 @@ import {
 } from '../core/mosaic'
 import { downloadText } from '../core/files'
 import { useWindowPos } from './useWindowPos'
+import { setDial, useGrating } from '../app/gratingStore'
+import { coverage } from '../core/gratingModel'
 
 const COLORS = ['#1f77b4', '#d62728', '#2ca02c', '#9467bd', '#ff7f0e', '#17becf', '#8c564b', '#e377c2']
 const red = 'rgb(190,0,0)'
@@ -70,6 +72,18 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
   const { tiles, options, result } = useMosaic()
   const [pos, onMove] = useWindowPos('mosaic', { x: 360, y: 90 })
   const [hint, setHint] = useState('')
+  const [dialText, setDialText] = useState('')
+  const grating = useGrating()
+  const gFit = typeof grating.fit === 'string' ? null : grating.fit
+  // Dial reading → approximate centre from the grating model (also updates the model's dial, which
+  // sets the calibration when its auto-apply is on)
+  const onDial = (s: string) => {
+    setDialText(s)
+    const v = Number.parseFloat(s.replace(',', '.'))
+    if (!Number.isFinite(v)) return
+    setDial(v)
+    if (gFit) setHint(coverage(grating.setup, gFit.params, v).centre.toFixed(1))
+  }
   const [fixedNext, setFixedNext] = useState(false)
   const [autoCapture, setAutoCapture] = useState(false)
   const [range, setRange] = useState({ from: 380, to: 700 })
@@ -163,6 +177,7 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
     const h = Number.parseFloat(hint.replace(',', '.'))
     requestCapture(Number.isFinite(h) ? h : null, fixedNext, false)
     setHint('')
+    setDialText('')
   }
   const addFiles = async () => {
     const files = await pickFiles()
@@ -323,6 +338,21 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
             title={t('Mz_HintTip')}
           />
           <span>nm</span>
+          {gFit && (
+            <>
+              <span title={t('Mz_DialTip')}>{t('Mz_Dial')}</span>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={dialText}
+                placeholder="—"
+                onChange={(e) => onDial(e.target.value)}
+                style={{ width: 52 }}
+                title={t('Mz_DialTip')}
+              />
+              <span>°</span>
+            </>
+          )}
           <label style={{ display: 'flex', gap: 4, alignItems: 'center' }} title={t('Mz_FixedTip')}>
             <input type="checkbox" checked={fixedNext} onChange={(e) => setFixedNext(e.target.checked)} />
             {t('Mz_FixedNext')}

@@ -38,7 +38,7 @@ export interface AutoCalResult {
   calibration: Calibration | null
 }
 
-function findPeaks(v: ArrayLike<number>, nmMin: number, nmMax: number, absorption: boolean): FoundPeak[] {
+export function findPeaks(v: ArrayLike<number>, nmMin: number, nmMax: number, absorption: boolean): FoundPeak[] {
   const n = v.length
   const step = (nmMax - nmMin) / n
   const sig = new Float64Array(n)

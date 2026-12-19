@@ -134,5 +134,6 @@ export const SET_COLORS: Record<LineSet, string> = {
   H: '#2ca02c',
   He: '#8c564b',
   CFL: '#e377c2',
+  Laser: '#17becf',
   Sun: '#7f7f7f',
 }
