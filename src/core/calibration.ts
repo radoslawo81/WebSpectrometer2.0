@@ -41,11 +41,14 @@ export function nmToBin(c: Calibration, nm: number): number {
   return interpolate(c.nms, c.bins, nm)
 }
 
-// nm display clamp: Min = max(BinToNm(0), 0); Max = min(BinToNm(N), 4000); Max ≥ Min+10
+// nm display clamp: Min = max(BinToNm(0), 0); Max = min(BinToNm(N), 4000).
+// The original program also forced Max ≥ Min+10, which on a narrow high-resolution frame (Sol'Ex,
+// a few nm per frame) stretched the axis past the sensor and filled the rest with the last sample:
+// only a degenerate (empty or reversed) range is widened now
 export function nmRange(c: Calibration, numSamples: number): { nmMin: number; nmMax: number } {
   const nmMin = Math.max(binToNm(c, 0), 0)
   let nmMax = Math.min(binToNm(c, numSamples), 4000)
-  if (nmMax < nmMin + 10) nmMax = nmMin + 10
+  if (!(nmMax > nmMin + 1e-3)) nmMax = nmMin + 10
   return { nmMin, nmMax }
 }
 

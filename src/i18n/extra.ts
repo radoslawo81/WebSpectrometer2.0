@@ -548,6 +548,8 @@ export const EXTRA_KEYS: Record<LangCode, Record<string, string>> = {
     Gm_Auto: "set automatically when the dial changes",
     Gm_AutoTip: "Every new dial reading (here or in the spectrum mosaic) sets the calibration at once",
     Gm_Applied: "Calibration set from the model.",
+    Gm_Implausible: "The model gives wavelengths outside any real range for this dial reading: the calibration was not changed. Check the points.",
+    Gm_FocalOff: "The fitted focal length ({f} mm) is far from the lens value ({s} mm): probably a wrong point (line, position or dial angle). Untick or remove it.",
     Gm_NoCamera: "No spectrum yet: connect the camera first.",
     Gm_Reversed: "Wavelength falls from left to right with the current Flip H: switch Flip H, the points stay valid.",
     Gm_Goto: "Where to turn the dial for",

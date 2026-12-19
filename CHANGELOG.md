@@ -2,6 +2,11 @@
 
 All notable changes of WebSpectrometer2.0. Versions before 2.0.0 were published as the fork `radoslawo81/WebSpectrometer`.
 
+## 2.10.2 – 2026-12-19
+
+- A calibration spanning less than 10 nm over the sensor (Sol'Ex with a 2400 l/mm grating, a few nm per frame) is no longer stretched to 10 nm: the axis used to run past the end of the sensor and the rest of the spectrum (and of a saved CSV) was filled with the last sample's value
+- Grating model: a calibration with wavelengths outside any real range is not applied, and a fitted focal length far from the lens value is flagged as a probably wrong point
+
 ## 2.10.1 – 2026-12-19
 
 - Grating model: the reference line proposed for each found line follows the current calibration / model (it was computed once at *Find lines*, so a calibration changed afterwards left wrong proposals, e.g. Hg 576.96 at the 579.07 line). Each reference line is proposed only for the closest found line

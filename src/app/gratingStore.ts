@@ -85,7 +85,7 @@ export function setDial(dial: number | null): void {
   if (state.autoApply && dial !== null) applyModel(dial)
 }
 
-export type ApplyResult = 'ok' | 'reversed' | 'nomodel' | 'nocamera'
+export type ApplyResult = 'ok' | 'reversed' | 'nomodel' | 'nocamera' | 'implausible'
 
 // Set the program's wavelength calibration from the model for a dial reading
 export function applyModel(dial: number): ApplyResult {
@@ -95,6 +95,8 @@ export function applyModel(dial: number): ApplyResult {
   const n = st.runtime.numSamples
   if (!(n >= 10)) return 'nocamera'
   const { calibration, reversed } = calibrationFor(state.setup, fit.params, dial, n, st.settings.FlipH)
+  // A model fitted on a wrong point can give an axis outside any real range: never apply it
+  if (calibration.nms.some((v) => !Number.isFinite(v) || v <= 0 || v >= 4000)) return 'implausible'
   if (reversed) return 'reversed'
   setCalibration(calibration, n)
   markCalibrated()
