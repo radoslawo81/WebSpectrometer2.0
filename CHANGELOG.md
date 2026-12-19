@@ -2,6 +2,12 @@
 
 All notable changes of WebSpectrometer2.0. Versions before 2.0.0 were published as the fork `radoslawo81/WebSpectrometer`.
 
+## 2.9.3 – 2026-12-19
+
+- Spectrum mosaic: no more doubled lines. A frame without a reliable match is no longer put at the planned step (where its lines appeared a second time, shifted) but left out of the mosaic and marked "skipped"; reliably placed frames are averaged where they overlap. *Use uncertain frames* blends the orange ones too
+- Spectrum mosaic: with *Average* on, a frame is taken at the end of an averaging block that started after the grating stopped (auto capture waits for two blocks), so a frame no longer mixes two grating positions
+- Spectrum mosaic: the search for the next frame follows the real turn of the grating measured on the frames placed so far, not only the planned overlap
+
 ## 2.9.2 – 2026-12-19
 
 - Spectrum mosaic: after every capture the frame list scrolls to the new frame, which is highlighted
