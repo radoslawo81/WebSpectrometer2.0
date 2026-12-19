@@ -417,6 +417,11 @@ export function GratingWindow({ onClose }: { onClose: () => void }) {
               <span>{t(dialSlope > 0 ? 'Gm_DirLonger' : 'Gm_DirShorter')}</span>
             </div>
           )}
+          {fit && (fit.params.focal < 0.5 * g.setup.focal || fit.params.focal > 2 * g.setup.focal) && (
+            <div style={{ color: 'rgb(190,0,0)', fontSize: 11 }}>
+              {t('Gm_FocalOff').replace('{f}', fit.params.focal.toFixed(1)).replace('{s}', String(g.setup.focal))}
+            </div>
+          )}
           {fit && fit.fitted.includes('deviation') === false && g.setup.fitDeviation && <div style={muted}>{t('Gm_DevNeeds')}</div>}
         </div>
 
@@ -432,6 +437,7 @@ export function GratingWindow({ onClose }: { onClose: () => void }) {
             </label>
           </div>
           {applyMsg === 'ok' && <div style={{ color: 'rgb(0,120,0)', fontSize: 11 }}>{t('Gm_Applied')}</div>}
+          {applyMsg === 'implausible' && <div style={{ color: 'rgb(190,0,0)', fontSize: 11 }}>{t('Gm_Implausible')}</div>}
           {applyMsg === 'nocamera' && <div style={{ color: 'rgb(190,0,0)', fontSize: 11 }}>{t('Gm_NoCamera')}</div>}
           {applyMsg === 'reversed' && (
             <div style={{ ...row, color: 'rgb(190,0,0)', fontSize: 11 }}>

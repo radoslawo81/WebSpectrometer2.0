@@ -538,6 +538,8 @@ export const POL_EXTRA: Record<string, string> = {
   Gm_Auto: "ustawiaj automatycznie po zmianie kąta",
   Gm_AutoTip: "Każdy nowy odczyt tarczy (tutaj lub w mozaice widma) od razu ustawia kalibrację",
   Gm_Applied: "Kalibracja ustawiona z modelu.",
+  Gm_Implausible: "Model daje dla tego odczytu tarczy długości fal spoza realnego zakresu, więc kalibracja nie została zmieniona. Sprawdź punkty.",
+  Gm_FocalOff: "Dopasowana ogniskowa ({f} mm) bardzo odbiega od ogniskowej obiektywu ({s} mm): prawdopodobnie jeden z punktów jest błędny (linia, położenie albo kąt tarczy). Odznacz go lub usuń.",
   Gm_NoCamera: "Nie ma jeszcze widma: najpierw połącz kamerę.",
   Gm_Reversed: "Przy bieżącym ustawieniu Odbij poziomo długość fali maleje od lewej do prawej: przełącz Odbij poziomo, punkty pozostaną ważne.",
   Gm_Goto: "Gdzie ustawić tarczę dla",
