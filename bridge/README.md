@@ -1,5 +1,49 @@
 # Player One bridge (Neptune-M and other Player One cameras)
 
+## Ściąga / Cheat sheet
+
+**PL – codzienne uruchomienie**
+
+```bash
+cd ~/WebSpectrometer2.0
+git checkout main
+git pull
+python3 bridge/poa_bridge.py
+```
+
+1. Zostaw okno Terminala otwarte. Ma się pojawić `Neptune-M (IMX178) …` i `Bridge listening on ws://127.0.0.1:8765`.
+2. Otwórz https://radoslawo81.github.io/WebSpectrometer2.0/ (Chrome), *Urządzenie wideo* → **Player One (mostek)** → **Połącz**.
+3. Jeśli Chrome pyta o dostęp do urządzeń w sieci lokalnej: **Zezwól**.
+4. Ekspozycja, wzmocnienie i offset są pod listą urządzeń oraz w *Ustawieniach wejścia wideo*. Zatrzymanie mostka: **Ctrl+C**.
+
+| Komunikat | Co zrobić |
+| --- | --- |
+| `can't open file '…/bridge/poa_bridge.py'` | Nie jesteś w folderze projektu: najpierw `cd ~/WebSpectrometer2.0`. |
+| `Port 8765 is already in use` | Mostek już działa w innym oknie Terminala: po prostu połącz się w aplikacji. |
+| `no Player One camera found` | Podłącz kamerę, zamknij FireCapture / SharpCap / inne programy, które jej używają. |
+| `Player One SDK not found` / `libusb not found` | Jednorazowo: `bridge/setup_mac.sh`. |
+| `refusing to fetch into branch 'refs/heads/neptune'` | Stare polecenia z gałęzią `neptune` nie są już potrzebne: mostek jest w `main`. Użyj poleceń powyżej. |
+
+Pierwsza instalacja na nowym Macu (raz): `cd ~/WebSpectrometer2.0 && bridge/setup_mac.sh` (instaluje libusb z Homebrew i pobiera SDK Player One do `bridge/sdk/`).
+
+**EN – everyday start**
+
+```bash
+cd ~/WebSpectrometer2.0
+git checkout main
+git pull
+python3 bridge/poa_bridge.py
+```
+
+1. Keep the Terminal window open; it prints `Neptune-M (IMX178) …` and `Bridge listening on ws://127.0.0.1:8765`.
+2. Open https://radoslawo81.github.io/WebSpectrometer2.0/ in Chrome, *Video input device* → **Player One (bridge)** → **Connect**.
+3. If Chrome asks for access to devices on your local network: **Allow**.
+4. Exposure, gain and offset are under the device list and in *Video input settings*. Stop the bridge with **Ctrl+C**.
+
+`Port 8765 is already in use` means the bridge is already running in another window. `no Player One camera found`: plug the camera in and close other programs using it. First setup on a new Mac: `bridge/setup_mac.sh`.
+
+---
+
 Player One astronomy cameras are not webcams (not UVC), so Chrome cannot open them directly, and
 their USB protocol is only known to the vendor SDK. This small program runs on your computer,
 opens the camera through the official Player One Camera SDK and sends raw 16-bit frames to
