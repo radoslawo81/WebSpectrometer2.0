@@ -59,7 +59,10 @@ export interface MosaicResult {
 }
 
 const MIN_OVERLAP = 0.08
-const MAX_SCALE_DEV = 0.03
+// Dispersion changes very little between neighbouring grating positions: allow ±1 % per frame
+// (a wider range lets noise or a wrong line pair pull the scale away, and the error then carries on)
+const MAX_SCALE_DEV = 0.01
+const MIN_SCALE_NCC = 0.8
 const MAX_GRID = 400000
 
 export function tileLength(t: MosaicTile): number {
@@ -390,7 +393,7 @@ function register(t: MosaicTile, g: Grid, prior: Prior, opts: MosaicOptions, qui
       bestSh = fsh[fi]
       if (fi > 0 && fi < NF) bestSc += parabolaOffset(fv[fi - 1], fv[fi], fv[fi + 1]) * ((2 * coarseStep) / NF)
     }
-    if (bestV > r.ncc + 1e-4) {
+    if (bestV > r.ncc + 1e-4 && bestV >= MIN_SCALE_NCC) {
       const f = fineAt(bestSc, bestSh, 2 * t.step)
       scale = bestSc
       shift = f.shift
@@ -522,8 +525,11 @@ export function assembleMosaic(tiles: MosaicTile[], opts: MosaicOptions): Mosaic
       p.scale = prior.scale
     }
     if (opts.matchGain) {
-      const gain = gainFor(t, p, g, opts.edgeCrop)
-      if (gain !== null) p.gain = gain
+      // Gains chain from frame to frame, so a wrong one would scale everything after it: trust the
+      // overlap only when the frame is placed reliably, and keep it within ×0.5–2 of the previous frame
+      const pg = i > 0 && pl[i - 1] ? (pl[i - 1] as Placement).gain : 1
+      const gain = p.status === 'ok' || (p.status === 'weak' && p.score >= 0.6) ? gainFor(t, p, g, opts.edgeCrop) : null
+      p.gain = gain !== null ? Math.min(2 * pg, Math.max(0.5 * pg, gain)) : pg
     }
     pl[i] = p
   }

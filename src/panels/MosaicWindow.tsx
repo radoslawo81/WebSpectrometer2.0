@@ -185,7 +185,7 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
 
   return (
     <FloatingWindow title={t('Mz_Title')} x={pos.x} y={pos.y} width={640} onMove={onMove} onClose={onClose} className="compare-window">
-      <div style={{ padding: 8, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12 }}>
+      <div style={{ padding: 8, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, maxHeight: 'calc(100vh - 90px)', overflowY: 'auto' }}>
         <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t('Mz_Intro')}</div>
 
         {/* Planning: overlap, direction, frames needed */}
@@ -280,8 +280,9 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
 
         {/* Frames */}
         {tiles.length > 0 && result && (
+          <div style={{ maxHeight: 'min(260px, 32vh)', overflowY: 'auto', border: '1px solid #ddd', flexShrink: 0 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
-            <thead>
+            <thead style={{ position: 'sticky', top: 0, background: 'var(--panel-bg, #fff)', zIndex: 1 }}>
               <tr style={{ textAlign: 'right', borderBottom: '1px solid #bbb' }}>
                 <th style={{ textAlign: 'left' }}>#</th>
                 <th>{t('Mz_ColRange')}</th>
@@ -340,6 +341,7 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
               })}
             </tbody>
           </table>
+          </div>
         )}
         {weakCount > 0 && <div style={{ fontSize: 11, color: amber }}>{t('Mz_WarnWeak').replace('{n}', String(weakCount))}</div>}
         {fewLines && <div style={{ fontSize: 11, color: amber }}>{t('Mz_WarnFew')}</div>}

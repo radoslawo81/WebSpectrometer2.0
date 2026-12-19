@@ -2,6 +2,11 @@
 
 All notable changes of WebSpectrometer2.0. Versions before 2.0.0 were published as the fork `radoslawo81/WebSpectrometer`.
 
+## 2.9.1 – 2026-12-19
+
+- Spectrum mosaic: the frame list scrolls (with a fixed header) and the window stays within the screen with many frames
+- Spectrum mosaic: dispersion may change by at most ±1 % per frame and is fitted only on a good match (correlation ≥ 0.8); intensity is matched only on reliably placed frames and within ×0.5–2 of the previous frame, so one bad seam no longer halves every frame after it
+
 ## 2.9.0 – 2026-12-19
 
 - **Spectrum mosaic** (*Tools → Spectrum mosaic (stitch frames)*): wide range at high resolution from frames taken at successive grating angles (e.g. Sol'Ex with a 1200 or 2400 l/mm grating). Every frame is placed automatically on the part it shares with the previous ones: shift and dispersion are fitted by correlating lines and dips, intensities are matched and the seams blended. Planned overlap 10–90 % (presets: 30 % for many lines, 70 % for lamps with few lines), the search is kept near the planned step so few lines cannot match the wrong pair. Optional approximate centre (from the grating scale ring) and "fixed" frames calibrated at their own position. Live overlap readout while turning the grating and optional auto capture when the planned overlap is reached and the spectrum stops moving. Frames can also be added from saved CSV / TXT files; they survive a page reload. The mosaic can be saved as CSV or loaded as a spectrum
