@@ -2,6 +2,11 @@
 
 All notable changes of WebSpectrometer2.0. Versions before 2.0.0 were published as the fork `radoslawo81/WebSpectrometer`.
 
+## 2.9.2 – 2026-12-19
+
+- Spectrum mosaic: after every capture the frame list scrolls to the new frame, which is highlighted
+- Spectrum mosaic: the preview is above the frame list and shows the last 3 frames by default (or the whole mosaic), with the y axis fitted to the shown part of the mosaic; optional square-root scale keeps the weak continuum visible next to strong lines
+
 ## 2.9.1 – 2026-12-19
 
 - Spectrum mosaic: the frame list scrolls (with a fixed header) and the window stays within the screen with many frames

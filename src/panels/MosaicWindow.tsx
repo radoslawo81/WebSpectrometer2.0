@@ -76,8 +76,18 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
   const [probe, setProbe] = useState<LiveProbe | null>(null)
   const [frameWidth, setFrameWidth] = useState<number | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
+  const [previewView, setPreviewView] = useState<'last' | 'all'>('last')
+  const [previewSqrt, setPreviewSqrt] = useState(false)
 
   const live = runtime.connected && runtime.fileMode === null
+  // Keep the newest frame in view: after every capture the list scrolls to its last row
+  const listRef = useRef<HTMLDivElement | null>(null)
+  const prevCount = useRef(tiles.length)
+  useEffect(() => {
+    const el = listRef.current
+    if (el && tiles.length > prevCount.current) el.scrollTop = el.scrollHeight
+    prevCount.current = tiles.length
+  }, [tiles.length])
   const autoRef = useRef(autoCapture)
   autoRef.current = autoCapture
   const history = useRef<number[]>([])
@@ -156,9 +166,26 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
   const stepNm = width !== null ? width * (1 - options.overlap) : null
   const need = width !== null ? framesNeeded(width, options.overlap, range.from, range.to) : null
 
+  // Preview: by default only the last frames (to check each new seam), y axis fitted to what is shown
+  const LAST_N = 3
+  const sq = (v: number) => (previewSqrt ? Math.sign(v) * Math.sqrt(Math.abs(v)) : v)
+  let xa = -Infinity
+  let xb = Infinity
+  if (result && previewView === 'last' && tiles.length > LAST_N) {
+    xa = Infinity
+    xb = -Infinity
+    for (let i = tiles.length - LAST_N; i < tiles.length; i++) {
+      const [a0, b0] = placedRange(tiles[i], result.placements[i], options.edgeCrop)
+      xa = Math.min(xa, a0)
+      xb = Math.max(xb, b0)
+    }
+  }
+  const inView = (x: number) => x >= xa && x <= xb
   const series: ChartSeries[] = []
+  let yRange: { lo: number; hi: number } | null = null
   if (result) {
     tiles.forEach((tl, i) => {
+      if (previewView === 'last' && i < tiles.length - LAST_N) return
       const p = result.placements[i]
       const c = tileCentre(tl)
       const n = tl.values.length
@@ -166,12 +193,29 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
       const nms: number[] = []
       const vals: number[] = []
       for (let k = crop; k < n - crop; k++) {
-        nms.push(c + p.scale * (tl.nm0 + k * tl.step - c) + p.shift)
-        vals.push(tl.values[k] * p.gain)
+        const nm = c + p.scale * (tl.nm0 + k * tl.step - c) + p.shift
+        if (!inView(nm)) continue
+        nms.push(nm)
+        vals.push(sq(tl.values[k] * p.gain))
       }
       series.push({ points: decimate(nms, vals, 500), color: COLORS[i % COLORS.length], width: 1 })
     })
-    series.push({ points: decimate(result.nms, result.values, 1200), color: '#000', width: 1.2 })
+    const mn: number[] = []
+    const mv: number[] = []
+    for (let j = 0; j < result.nms.length; j++) {
+      if (!inView(result.nms[j])) continue
+      mn.push(result.nms[j])
+      mv.push(sq(result.values[j]))
+    }
+    series.push({ points: decimate(mn, mv, 1200), color: '#000', width: 1.2 })
+    // Y axis from the mosaic alone in the shown range (robust bottom, true top), so a frame with a
+    // wrong gain cannot squash the curve to the bottom of the preview
+    const v = mv.filter((x) => Number.isFinite(x)).sort((x, y) => x - y)
+    if (v.length > 1) {
+      const lo = v[Math.floor(v.length * 0.002)]
+      const hi = v[v.length - 1]
+      if (hi > lo) yRange = { lo: lo - (hi - lo) * 0.03, hi }
+    }
   }
 
   const dirBtn = (d: MosaicDirection, label: string, tip: string) => (
@@ -279,8 +323,35 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
         {msg && <div style={{ fontSize: 11, color: red }}>{msg}</div>}
 
         {/* Frames */}
+        {result && series.length > 0 && tiles.length > 3 && (
+          <div className="field-row" style={{ gap: 6, alignItems: 'center', fontSize: 11 }}>
+            <span>{t('Mz_Preview')}</span>
+            <ToggleButton active={previewView === 'last'} onClick={() => setPreviewView('last')} title={t('Mz_PreviewLastTip')}>
+              {t('Mz_PreviewLast')}
+            </ToggleButton>
+            <ToggleButton active={previewView === 'all'} onClick={() => setPreviewView('all')}>
+              {t('Mz_PreviewAll')}
+            </ToggleButton>
+            <ToggleButton active={previewSqrt} onClick={() => setPreviewSqrt(!previewSqrt)} title={t('Mz_PreviewSqrtTip')}>
+              √
+            </ToggleButton>
+          </div>
+        )}
+        {result && series.length > 0 && (
+          <div style={{ flexShrink: 0 }}>
+          <MiniChart
+            yFormat={previewSqrt ? (y) => (Math.sign(y) * y * y).toPrecision(3) : undefined}
+            series={series}
+            width={620}
+            height={200}
+            yMin={yRange?.lo}
+            yMax={yRange?.hi}
+            xFormat={(x) => x.toFixed(x < 1000 ? 1 : 0)}
+          />
+          </div>
+        )}
         {tiles.length > 0 && result && (
-          <div style={{ maxHeight: 'min(260px, 32vh)', overflowY: 'auto', border: '1px solid #ddd', flexShrink: 0 }}>
+          <div ref={listRef} style={{ maxHeight: 'min(260px, 32vh)', overflowY: 'auto', border: '1px solid #ddd', flexShrink: 0 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
             <thead style={{ position: 'sticky', top: 0, background: 'var(--panel-bg, #fff)', zIndex: 1 }}>
               <tr style={{ textAlign: 'right', borderBottom: '1px solid #bbb' }}>
@@ -300,7 +371,14 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
                 const [a, b] = placedRange(tl, p, options.edgeCrop)
                 const registered = p.status !== 'anchor' && p.status !== 'fixed'
                 return (
-                  <tr key={tl.id} style={{ textAlign: 'right', borderBottom: '1px solid #eee' }}>
+                  <tr
+                    key={tl.id}
+                    style={{
+                      textAlign: 'right',
+                      borderBottom: '1px solid #eee',
+                      background: i === tiles.length - 1 ? 'rgba(255, 220, 120, 0.35)' : undefined,
+                    }}
+                  >
                     <td style={{ textAlign: 'left', color: COLORS[i % COLORS.length], fontWeight: 600 }} title={tl.name}>
                       {i + 1}
                       {tl.hint !== null && <span style={{ fontWeight: 400, color: 'var(--text-muted)' }}> ~{tl.hint}</span>}
@@ -346,7 +424,6 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
         {weakCount > 0 && <div style={{ fontSize: 11, color: amber }}>{t('Mz_WarnWeak').replace('{n}', String(weakCount))}</div>}
         {fewLines && <div style={{ fontSize: 11, color: amber }}>{t('Mz_WarnFew')}</div>}
 
-        {result && series.length > 0 && <MiniChart series={series} width={620} height={200} xFormat={(x) => x.toFixed(x < 1000 ? 1 : 0)} />}
 
         {/* Options */}
         <div className="field-row" style={{ gap: 6, alignItems: 'center', flexWrap: 'wrap', fontSize: 11 }}>

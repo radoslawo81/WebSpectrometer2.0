@@ -15,6 +15,7 @@ interface Props {
   yLabel?: string
   markers?: { x: number; color: string; label?: string }[]
   yMin?: number
+  yMax?: number // fixed top of the y axis (e.g. from one series only)
 }
 
 function niceTicks(lo: number, hi: number, count: number): number[] {
@@ -27,7 +28,7 @@ function niceTicks(lo: number, hi: number, count: number): number[] {
   return out
 }
 
-export function MiniChart({ series, width, height, xFormat = (x) => x.toFixed(0), yFormat = (y) => y.toPrecision(3), yLabel, markers, yMin }: Props) {
+export function MiniChart({ series, width, height, xFormat = (x) => x.toFixed(0), yFormat = (y) => y.toPrecision(3), yLabel, markers, yMin, yMax }: Props) {
   const pad = { l: 46, r: 8, t: 8, b: 20 }
   const pts = series.flatMap((s) => s.points).filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y))
   if (pts.length < 2) {
@@ -36,7 +37,7 @@ export function MiniChart({ series, width, height, xFormat = (x) => x.toFixed(0)
   let x0 = Math.min(...pts.map((p) => p[0]))
   let x1 = Math.max(...pts.map((p) => p[0]))
   let y0 = yMin ?? Math.min(...pts.map((p) => p[1]))
-  let y1 = Math.max(...pts.map((p) => p[1]))
+  let y1 = yMax ?? Math.max(...pts.map((p) => p[1]))
   if (x1 === x0) x1 = x0 + 1
   if (y1 === y0) {
     y1 += Math.abs(y0) * 0.05 + 1
