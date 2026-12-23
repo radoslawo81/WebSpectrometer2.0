@@ -26,6 +26,7 @@ import {
   probeLive,
   tileCentre,
   type LiveProbe,
+  type MosaicTile,
   type MosaicDirection,
   type PlaceStatus,
 } from '../core/mosaic'
@@ -33,10 +34,13 @@ import { downloadText } from '../core/files'
 import { useWindowPos } from './useWindowPos'
 import { ScanSection } from './ScanSection'
 import { useScan } from '../app/scanStore'
+import { useLiveAxis } from '../app/liveAxis'
+import { useTurntable } from '../app/turntable'
 import { setDial, useGrating } from '../app/gratingStore'
 import { coverage } from '../core/gratingModel'
 
 const COLORS = ['#1f77b4', '#d62728', '#2ca02c', '#9467bd', '#ff7f0e', '#17becf', '#8c564b', '#e377c2']
+const LIVE_COLOR = '#e07000'
 const red = 'rgb(190,0,0)'
 const green = 'rgb(0,110,0)'
 const amber = 'rgb(170,100,0)'
@@ -96,6 +100,13 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
   const [previewSqrt, setPreviewSqrt] = useState(false)
 
   const scanning = useScan().running
+  // The live scale follows the turntable: the current spectrum can be drawn among the frames
+  const followOn = useLiveAxis().on
+  const turntable = useTurntable().phase
+  const following = followOn && turntable === 'on' && runtime.connected && runtime.fileMode === null
+  const followingRef = useRef(following)
+  followingRef.current = following
+  const [liveTile, setLiveTile] = useState<MosaicTile | null>(null)
   // Frames of a scan have their own axis: the live overlap check needs the one of the camera image
   const live = runtime.connected && runtime.fileMode === null && !tiles.some((tl) => tl.motor) && !scanning
   // Keep the newest frame in view: after every capture the list scrolls to its last row
@@ -155,6 +166,7 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
       const rt = getState().runtime
       const cur = rt.connected && rt.fileMode === null ? currentSpectrumTile() : null
       setFrameWidth(cur ? cur.step * cur.values.length : null)
+      setLiveTile(followingRef.current ? cur : null)
       const st = getMosaicState()
       if (!cur || st.tiles.length === 0 || !st.result || st.tiles.some((tl) => tl.motor)) {
         setProbe(null)
@@ -221,7 +233,13 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
   const sq = (v: number) => (previewSqrt ? Math.sign(v) * Math.sqrt(Math.abs(v)) : v)
   let xa = -Infinity
   let xb = Infinity
-  if (result && previewView === 'last' && tiles.length > LAST_N) {
+  const shown = following ? liveTile : null
+  if (shown && previewView === 'last') {
+    // The view moves with the spectrum, half a frame wider on each side
+    const w = shown.step * shown.values.length
+    xa = shown.nm0 - w / 2
+    xb = shown.nm0 + 1.5 * w
+  } else if (result && previewView === 'last' && tiles.length > LAST_N) {
     xa = Infinity
     xb = -Infinity
     for (let i = tiles.length - LAST_N; i < tiles.length; i++) {
@@ -235,7 +253,7 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
   let yRange: { lo: number; hi: number } | null = null
   if (result) {
     tiles.forEach((tl, i) => {
-      if (previewView === 'last' && i < tiles.length - LAST_N) return
+      if (previewView === 'last' && !shown && i < tiles.length - LAST_N) return
       const p = result.placements[i]
       if (!p.included) return
       const c = tileCentre(tl)
@@ -249,6 +267,7 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
         nms.push(nm)
         vals.push(sq(tl.values[k] * p.gain))
       }
+      if (nms.length < 2) return
       series.push({ points: decimate(nms, vals, 500), color: COLORS[i % COLORS.length], width: 1 })
     })
     const mn: number[] = []
@@ -267,6 +286,17 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
       const hi = v[v.length - 1]
       if (hi > lo) yRange = { lo: lo - (hi - lo) * 0.03, hi }
     }
+  }
+
+  if (shown) {
+    const n = shown.values.length
+    const nms = Float64Array.from({ length: n }, (_, k) => shown.nm0 + k * shown.step)
+    const points = decimate(nms, shown.values.map(sq), 700)
+    series.push({ points, color: LIVE_COLOR, width: 1 })
+    const v = points.map((q) => q[1])
+    const lo = Math.min(...v)
+    const hi = Math.max(...v)
+    if (hi > lo) yRange = { lo: Math.min(yRange?.lo ?? lo, lo), hi: Math.max(yRange?.hi ?? hi, hi) }
   }
 
   const dirBtn = (d: MosaicDirection, label: string, tip: string) => (
@@ -394,11 +424,11 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
         {msg && <div style={{ fontSize: 11, color: red }}>{msg}</div>}
 
         {/* Frames */}
-        {result && series.length > 0 && tiles.length > 3 && (
+        {series.length > 0 && (tiles.length > 3 || (shown && tiles.length > 0)) && (
           <div className="field-row" style={{ gap: 6, alignItems: 'center', fontSize: 11 }}>
             <span>{t('Mz_Preview')}</span>
-            <ToggleButton active={previewView === 'last'} onClick={() => setPreviewView('last')} title={t('Mz_PreviewLastTip')}>
-              {t('Mz_PreviewLast')}
+            <ToggleButton active={previewView === 'last'} onClick={() => setPreviewView('last')} title={t(shown ? 'Mz_PreviewLiveTip' : 'Mz_PreviewLastTip')}>
+              {t(shown ? 'Mz_PreviewLive' : 'Mz_PreviewLast')}
             </ToggleButton>
             <ToggleButton active={previewView === 'all'} onClick={() => setPreviewView('all')}>
               {t('Mz_PreviewAll')}
@@ -406,15 +436,18 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
             <ToggleButton active={previewSqrt} onClick={() => setPreviewSqrt(!previewSqrt)} title={t('Mz_PreviewSqrtTip')}>
               √
             </ToggleButton>
+            {shown && <span style={{ color: LIVE_COLOR }}>— {t('Mz_LiveCurve')}</span>}
           </div>
         )}
-        {result && series.length > 0 && (
+        {series.length > 0 && (
           <div style={{ flexShrink: 0 }}>
           <MiniChart
             yFormat={previewSqrt ? (y) => (Math.sign(y) * y * y).toPrecision(3) : undefined}
             series={series}
             width={620}
             height={200}
+            xMin={shown && Number.isFinite(xa) ? xa : undefined}
+            xMax={shown && Number.isFinite(xb) ? xb : undefined}
             yMin={yRange?.lo}
             yMax={yRange?.hi}
             xFormat={(x) => x.toFixed(x < 1000 ? 1 : 0)}

@@ -87,6 +87,26 @@ export function useScan(): ScanState {
   )
 }
 
+export function getScanState(): ScanState {
+  return state
+}
+
+export function subscribeScan(l: () => void): () => void {
+  listeners.add(l)
+  return () => listeners.delete(l)
+}
+
+// Offset of the turntable's scale (nm) found on lamp lines: valid until the turntable is calibrated again
+function offsetFor(s: TurntableStatus): number {
+  const o = state.config.offset
+  return o && Math.abs(o.theta - s.theta) < 0.001 ? o.nm : 0
+}
+
+// Real wavelength at the frame centre = the turntable's reading + offset
+export function trueNm(s: TurntableStatus): number {
+  return s.nm + offsetFor(s)
+}
+
 export function setScanConfig(patch: Partial<ScanConfig>): void {
   set({ config: { ...state.config, ...patch } })
   try {
@@ -205,11 +225,6 @@ export async function startScan(): Promise<void> {
   const { from, to, step, dwell } = state.config
   const geo = scanGeometry()
   const centres = planScan(geo, from, to, step)
-  // Real wavelength = turntable's reading + offset
-  const offsetFor = (s: TurntableStatus) => {
-    const o = state.config.offset
-    return o && Math.abs(o.theta - s.theta) < 0.001 ? o.nm : 0
-  }
   stopRequested = false
   set({ running: true, phase: 'start', index: 0, total: centres.length, nm: null, frames: 0, clipped: [], error: null, lampFit: null })
   let wake: WakeLockSentinel | null = null

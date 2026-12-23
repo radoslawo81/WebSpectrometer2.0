@@ -30,7 +30,7 @@ Bez instalacji: otwórz w przeglądarce opartej na Chromium (Chrome, Edge, Opera
 - **HDR**: łączenie krótkiej i długiej ekspozycji
 - **Sumowanie klatek** (*Narzędzia → Sumowanie klatek*): suma lub średnia N klatek, gdy maksymalna ekspozycja kamery nie wystarcza dla słabych sygnałów, z odejmowaniem ciemnej klatki i ostrzeżeniem o przesyceniu każdej klatki
 - **Mozaika widma** (*Narzędzia → Mozaika widma*): sklejanie kadrów z kolejnych położeń siatki w jedno szerokie widmo o wysokiej rozdzielczości – automatyczne dopasowanie przesunięcia i dyspersji na zakładce, wyrównanie jasności, podgląd zakładki na żywo i autoprzechwytywanie, duża zakładka dla lamp z małą liczbą linii
-- **Automatyczne skanowanie** (w oknie *Mozaika widma*): z obrotnicą siatki (Wi-Fi lub USB) wybierasz zakres, skok i czas postoju, a program sam obraca siatkę, robi kadry i skleja całe widmo
+- **Automatyczne skanowanie** (w oknie *Mozaika widma*): z obrotnicą siatki (Wi-Fi lub USB) wybierasz zakres, skok i czas postoju, a program sam obraca siatkę, robi kadry i skleja całe widmo. Skala bieżącego widma podąża za siatką
 - **Model siatki** (*Narzędzia → Model siatki*): dla spektrografów z obracaną siatką (Sol'Ex). Zapisujesz linie znanych źródeł (Hg, Ne, Ar, zielony laser DPSS) przy kilku kątach tarczy; program dopasowuje równanie siatki (zero tarczy, ogniskową obiektywu, opcjonalnie kąt między ramionami i pochylenie matrycy), a potem ustawia kalibrację długości fal dla dowolnego odczytu tarczy, podpowiada, gdzie ustawić tarczę dla danej długości fali, i podaje mozaice widma przybliżony środek każdego kadru
 - **Dziennik czasowy**: natężenie, pasmo, położenie piku, CCT, luksy w czasie
 

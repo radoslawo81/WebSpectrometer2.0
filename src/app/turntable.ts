@@ -197,6 +197,11 @@ export function useTurntable(): TurntableState {
   )
 }
 
+export function subscribeTurntable(l: () => void): () => void {
+  listeners.add(l)
+  return () => listeners.delete(l)
+}
+
 export function getTurntable(): TurntableState {
   return state
 }

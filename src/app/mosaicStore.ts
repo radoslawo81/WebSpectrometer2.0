@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react'
 import { assembleMosaic, DEFAULT_MOSAIC_OPTIONS, type MosaicOptions, type MosaicResult, type MosaicTile } from '../core/mosaic'
 import { parseDataText } from '../core/files'
 import { pipeline } from './engine'
+import { getState } from './store'
 
 const STORAGE_KEY = 'webspectrometer.mosaic'
 
@@ -99,11 +100,20 @@ export function currentSpectrumTile(): MosaicTile | null {
   }
 }
 
+// The turntable's own reading (nm) while the live scale follows it, else null
+let turntableReading: number | null = null
+export function setTurntableReading(nm: number | null): void {
+  turntableReading = nm
+}
+
 export function captureTile(name: string, hint: number | null, fixed: boolean): boolean {
   const t = currentSpectrumTile()
   if (!t) return false
   const id = nextId()
-  set([...state.tiles, { ...t, id, name: name || `#${id}`, hint, fixed }], state.options)
+  // The scale follows the turntable: the frame already lies where the motor says, like those of a scan
+  const own = turntableReading !== null && getState().runtime.fileMode === null
+  const place = own ? { motor: true, hint: Math.round((turntableReading as number) * 100) / 100 } : { hint }
+  set([...state.tiles, { ...t, id, name: name || `#${id}`, fixed, ...place }], state.options)
   return true
 }
 

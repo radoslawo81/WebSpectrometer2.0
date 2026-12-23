@@ -7,6 +7,7 @@ import { useAppState } from '../app/store'
 import { useGrating } from '../app/gratingStore'
 import { calibrateScan, DEFAULT_SCAN, exposureMs, scanGeometry, setScanConfig, startScan, stopScan, useScan } from '../app/scanStore'
 import { configureTurntable, connectTurntable, disconnectTurntable, useTurntable } from '../app/turntable'
+import { setLiveAxis, useLiveAxis } from '../app/liveAxis'
 import { planScan, scanOverlap } from '../core/scan'
 
 const red = 'rgb(190,0,0)'
@@ -20,6 +21,7 @@ export function ScanSection({ frames, scanned }: { frames: number; scanned: bool
   const { runtime } = useAppState()
   const tt = useTurntable()
   const scan = useScan()
+  const liveAxis = useLiveAxis()
   const { fit, setup } = useGrating()
   const { from, to, step, dwell, focal } = scan.config
   const lampFit = scan.lampFit
@@ -83,6 +85,11 @@ export function ScanSection({ frames, scanned }: { frames: number; scanned: bool
         )}
       </div>
       {tt.phase === 'connecting' && <div style={{ ...small, color: amber }}>{t(tt.link === 'wifi' ? 'Tt_WaitWifi' : 'Tt_WaitUsb')}</div>}
+      <label style={{ display: 'flex', gap: 4, alignItems: 'center' }} title={t('Tt_FollowTip')}>
+        <input type="checkbox" checked={liveAxis.on} disabled={scan.running} onChange={(e) => setLiveAxis(e.target.checked)} />
+        {t('Tt_Follow')}
+      </label>
+      {liveAxis.lost && <div style={{ ...small, color: red }}>{t('Tt_FollowLost')}</div>}
       {tt.error && <div style={{ ...small, color: red }}>{t(tt.error)}</div>}
 
       <div className="field-row" style={{ ...row, ...(scan.running ? { opacity: 0.5, pointerEvents: 'none' } : {}) }}>
