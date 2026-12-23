@@ -14,6 +14,7 @@ export interface TurntableStatus {
   enabled: boolean
   speed: number // degrees per second
   backlash: number
+  theta: number // offset of its wavelength scale, degrees: changes when the turntable is calibrated
   outsideLimits: boolean
 }
 

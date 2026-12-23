@@ -16,6 +16,8 @@ export interface ScanFit {
   tiles: MosaicTile[] // corrected axes; frames with a lamp line are marked fixed
   frames: number // frames with an identified line
   lines: number[] // lines used
+  offset: number // mean offset of the frames, nm (scale of the turntable)
+  mercury: boolean // certain: 546 nm and the 577/579 nm pair, each in two frames or more
 }
 
 interface Peak {
@@ -142,8 +144,11 @@ export function fitScanToLamp(all: MosaicTile[]): ScanFit | null {
     const [a, b] = [known[r - 1], known[r]]
     return a.c + ((b.c - a.c) * (at - a.at)) / Math.max(1e-9, b.at - a.at)
   }
+  const seen = (...ls: number[]) => [...found.values()].filter((f) => ls.every((l) => f.lines.includes(l))).length
   return {
     k,
+    offset: known.reduce((s, q) => s + q.c, 0) / known.length,
+    mercury: seen(546.074) >= 2 && seen(...PAIR) >= 2,
     frames: found.size,
     lines,
     tiles: all.map((t, i) => {

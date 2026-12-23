@@ -72,6 +72,7 @@ const MAX_SCALE_DEV = 0.01
 const MIN_SCALE_NCC = 0.8
 const MAX_GRID = 400000
 // Motorized grating: repeatability of a stop (nm) and error of the travelled distance (flexing frame)
+const MOTOR_STOP_TOL = 1.5 // nm, scatter of the stops around the fitted scale
 const MOTOR_TOL = 2
 const MOTOR_TRAVEL_ERR = 0.12
 // Weight of “no travel error” in its fit: (stop error 0.7 nm / typical travel error 6 %)²
@@ -486,7 +487,9 @@ function motorPrior(tiles: MosaicTile[], pl: (Placement | null)[], matched: numb
   const distance = cen - tileCentre(tiles[near])
   const p = pl[near] as Placement
   const shift = p.shift + (sxy / sxx) * distance
-  const tol = Math.min(0.3 * w, MOTOR_TOL + MOTOR_TRAVEL_ERR * Math.abs(distance))
+  // Fitted to lamp lines: the scale is known, only the stops of the motor still scatter
+  const fitted = matched.some((j) => tiles[j].fixed)
+  const tol = fitted ? MOTOR_STOP_TOL : Math.min(0.3 * w, MOTOR_TOL + MOTOR_TRAVEL_ERR * Math.abs(distance))
   return { shift, lo: shift - tol, hi: shift + tol, scale: p.scale }
 }
 
@@ -571,7 +574,9 @@ export function assembleMosaic(tiles: MosaicTile[], opts: MosaicOptions): Mosaic
       pl[i] = { ...unit('failed'), shift: prior.shift, scale: prior.scale, score: 0, included: false }
       continue
     }
-    const r = register(t, g, prior, opts, false)
+    // Motorized frames all have the dispersion of the grating equation: fitted frame by frame on a few
+    // lines it would only drift
+    const r = register(t, g, prior, motor ? { ...opts, fitScale: 'off' } : opts, false)
     const found = statusOf(r)
     const status: PlaceStatus = motor && found !== 'ok' ? 'motor' : found
     if (motor && status === 'ok') matched.push(i)
