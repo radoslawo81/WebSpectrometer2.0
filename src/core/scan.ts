@@ -5,6 +5,7 @@
 // frame follows from the grating equation, so the program's own calibration (valid for one grating
 // position only) is not used:
 //   λ(x) = d · ( sin(θ + D/2) + sin(θ − D/2 + φ) ),  φ = atan(x / f)
+import type { Calibration } from './calibration'
 import type { MosaicTile } from './mosaic'
 
 export interface ScanGeometry {
@@ -31,6 +32,15 @@ function nmAt(g: ScanGeometry, theta: number, x: number): number {
 export function frameRange(g: ScanGeometry, centre: number): [number, number] {
   const th = thetaOf(g, centre)
   return [nmAt(g, th, -g.sensorWidth / 2), nmAt(g, th, g.sensorWidth / 2)]
+}
+
+// Program calibration for a grating position (`n` samples, wavelength rising with the sample number);
+// null beyond the grating's reach
+export function axisCalibration(g: ScanGeometry, centre: number, n: number, points = 33): Calibration | null {
+  const th = thetaOf(g, centre)
+  const bins = Array.from({ length: points }, (_, i) => (n * i) / (points - 1))
+  const nms = bins.map((b) => nmAt(g, th, ((b + 0.5) / n - 0.5) * g.sensorWidth))
+  return nms.every((v, i) => v > 0 && (i === 0 || v > nms[i - 1])) ? { bins, nms } : null
 }
 
 // The part of each half frame counted as covered: the outer few percent are cropped / vignetted

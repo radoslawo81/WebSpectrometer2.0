@@ -59,6 +59,13 @@ export function getLastRoi(): FrameResult | null {
   return lastRoi
 }
 
+// Web-only: show single frames, without averaging, until this time (the grating is moving: averaging
+// would mix two positions)
+let rawUntil = 0
+export function holdAveraging(ms: number): void {
+  rawUntil = Math.max(rawUntil, performance.now() + ms)
+}
+
 type FrameListener = () => void
 const frameListeners = new Set<FrameListener>()
 
@@ -113,12 +120,13 @@ camera.onFrame = (frame) => {
     setRuntime({ numSamples: frame.width })
   }
 
+  const raw = performance.now() < rawUntil
   const params = {
-    averageEnabled: settings.AverageEnabled,
+    averageEnabled: settings.AverageEnabled && !raw,
     averageCount: AVERAGE_OPTIONS[settings.Average] ?? 1,
     spatialAveraging: settings.SpatialAveraging,
-    risingSpeed: settings.RisingSpeed,
-    fallingSpeed: settings.FallingSpeed,
+    risingSpeed: raw ? 100 : settings.RisingSpeed,
+    fallingSpeed: raw ? 100 : settings.FallingSpeed,
     referenceEnabled: pipeline.reference !== null,
     backgroundEnabled: pipeline.background !== null,
     startX: settings.StartX,

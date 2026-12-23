@@ -2,6 +2,11 @@
 
 All notable changes of WebSpectrometer2.0. Versions before 2.0.0 were published as the fork `radoslawo81/WebSpectrometer`.
 
+## 2.13.0 – 2026-12-23
+
+- While the turntable is connected, the wavelength axis of the live spectrum follows it: grating equation, focal length and offset are those of the automatic scan. During a move single frames are shown, without averaging. Can be switched off in *Spectrum mosaic → Automatic scan*, which puts back the previous calibration
+- Spectrum mosaic: the live spectrum is drawn among the captured frames and the view moves with it. Frames captured by hand take their position from the turntable
+
 ## 2.12.2 – 2026-12-23
 
 - Automatic scan: when the scan shows the mercury lines of a fluorescent lamp, the wavelength scale is fitted to them at once, without pressing the button. The mean offset of the turntable's scale is kept and applied to the next scans of any source, until the turntable is calibrated again
