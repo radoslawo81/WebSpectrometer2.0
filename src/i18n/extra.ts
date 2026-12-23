@@ -507,7 +507,7 @@ export const EXTRA_KEYS: Record<LangCode, Record<string, string>> = {
     Sc_Focal: "Focal length",
     Sc_FocalTip: "Real distance from the camera lens to the sensor: it sets how many nm fit in a frame. Found automatically by “Fit to lamp lines”",
     Sc_Fit: "Fit to fluorescent lamp lines",
-    Sc_FitTip: "For a scan of a fluorescent lamp: finds its mercury and argon lines, corrects the wavelengths of all frames and keeps the focal length found for the next scans (any lamp)",
+    Sc_FitTip: "For a scan of a fluorescent lamp: finds its mercury and argon lines, corrects the wavelengths of all frames and keeps the focal length and the offset found for the next scans (any lamp). Done automatically after a scan that shows the mercury lines",
     Sc_FitDone: "Scale fitted: {l} lines in {n} frames.",
     Sc_FitNone: "Not enough mercury and argon lines found: scan a fluorescent lamp over a range with 546 and 577/579 nm.",
     Mz_ByMotor: "by turntable",

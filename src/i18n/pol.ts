@@ -497,7 +497,7 @@ export const POL_EXTRA: Record<string, string> = {
   Sc_Focal: "Ogniskowa",
   Sc_FocalTip: "Rzeczywista odległość obiektywu kamery od matrycy: od niej zależy, ile nm mieści się w kadrze. Wyznacza ją automatycznie „Dopasuj do linii świetlówki”",
   Sc_Fit: "Dopasuj do linii świetlówki",
-  Sc_FitTip: "Dla skanu świetlówki: znajduje linie rtęci i argonu, poprawia długości fal wszystkich kadrów i zapamiętuje ogniskową na następne skany (dowolnej lampy)",
+  Sc_FitTip: "Dla skanu świetlówki: znajduje linie rtęci i argonu, poprawia długości fal wszystkich kadrów i zapamiętuje ogniskową i przesunięcie skali na następne skany (dowolnej lampy). Po skanie, w którym widać linie rtęci, robi się to samo",
   Sc_FitDone: "Skala dopasowana: linie {l}, kadry {n}.",
   Sc_FitNone: "Za mało linii rtęci i argonu: zeskanuj świetlówkę w zakresie, który obejmuje 546 i 577/579 nm.",
   Mz_ByMotor: "wg obrotnicy",

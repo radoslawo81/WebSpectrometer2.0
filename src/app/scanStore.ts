@@ -9,7 +9,7 @@ import { camera, subscribeRawFrame } from './engine'
 import { fittedModel, getGratingState } from './gratingStore'
 import { addScanTile, getMosaicState, replaceTiles, resetMosaicForScan } from './mosaicStore'
 import { getState } from './store'
-import { turntableCommand, TurntableError, type TurntableStatus } from './turntable'
+import { getTurntable, turntableCommand, TurntableError, type TurntableStatus } from './turntable'
 
 export interface ScanConfig {
   from: number // nm
@@ -17,6 +17,7 @@ export interface ScanConfig {
   step: number // nm between neighbouring frames
   dwell: number // s at each position
   focal: number | null // mm, sets nm per pixel; null: from the grating model window
+  offset: { nm: number; theta: number } | null // error of the turntable's scale, valid for this calibration of it
 }
 
 export interface ScanState {
@@ -29,10 +30,11 @@ export interface ScanState {
   frames: number // camera frames averaged at the last position
   clipped: number[] // centres of the frames with saturated pixels
   error: string | null
+  lampFit: LampFit | 'none' | null // result of the last fit to lamp lines
 }
 
 const STORAGE_KEY = 'webspectrometer.scan'
-export const DEFAULT_SCAN: ScanConfig = { from: 400, to: 700, step: 8, dwell: 2, focal: null }
+export const DEFAULT_SCAN: ScanConfig = { from: 400, to: 700, step: 8, dwell: 2, focal: null, offset: null }
 const SETTLE_MS = 500 // rest after the motor stops (the frame of the instrument flexes)
 const RUN_UP_DEG = 2.5 // the first frame is approached from below by more than the play of the drive
 const REACH_NM = 0.3 // accepted distance from the commanded position (one motor step ≈ 0.13 nm)
@@ -48,6 +50,7 @@ function load(): ScanConfig {
     const c = { ...DEFAULT_SCAN }
     for (const k of ['from', 'to', 'step', 'dwell'] as const) if (Number.isFinite(s[k])) c[k] = s[k] as number
     if (typeof s.focal === 'number' && s.focal > 1) c.focal = s.focal
+    if (Number.isFinite(s.offset?.nm) && Number.isFinite(s.offset?.theta)) c.offset = s.offset as ScanConfig['offset']
     return c
   } catch {
     return { ...DEFAULT_SCAN }
@@ -64,6 +67,7 @@ let state: ScanState = {
   frames: 0,
   clipped: [],
   error: null,
+  lampFit: null,
 }
 let stopRequested = false
 const listeners = new Set<() => void>()
@@ -111,20 +115,30 @@ export interface LampFit {
 }
 
 // Correct the frames of the last scan (fluorescent lamp) on its Hg and Ar lines and keep the focal
-// length found for the next scans; null: not enough lines
-export function calibrateScan(): LampFit | null {
+// length and the offset of the turntable's scale for the next scans. `certain`: only when the
+// spectrum surely is one of a mercury lamp (after a scan of an unknown source)
+export function calibrateScan(certain = false): void {
   const { tiles } = getMosaicState()
   const fit = fitScanToLamp(tiles)
   const t = fit?.tiles.find((q) => q.motor && q.fixed)
-  if (!fit || !t) return null
+  if (!fit || !t || (certain && !fit.mercury)) {
+    if (!certain) set({ lampFit: 'none' })
+    return
+  }
   // nm per pixel goes with 1 / f: the focal length that gives this frame its corrected width
   const geo = scanGeometry()
   const [a, b] = frameRange(geo, tileCentre(t))
   const n = t.values.length
   const focal = Math.round(((geo.focal * (b - a) * (n - 1)) / n / tileWidth(t)) * 10) / 10
   replaceTiles(fit.tiles)
-  setScanConfig({ focal })
-  return { focal, frames: fit.frames, lines: fit.lines.length }
+  // The frames may have been taken with an offset already applied: their label is the turntable's own reading
+  const own = tiles.flatMap((q, i) => (q.motor && fit.tiles[i].fixed && q.hint !== null ? [tileCentre(fit.tiles[i]) - q.hint] : []))
+  const theta = getTurntable().status?.theta
+  setScanConfig({
+    focal,
+    offset: theta !== undefined && own.length ? { nm: own.reduce((a, b) => a + b, 0) / own.length, theta } : state.config.offset,
+  })
+  set({ lampFit: { focal, frames: fit.frames, lines: fit.lines.length } })
 }
 
 // Exposure time when the camera reports it (Player One bridge), ms
@@ -191,33 +205,40 @@ export async function startScan(): Promise<void> {
   const { from, to, step, dwell } = state.config
   const geo = scanGeometry()
   const centres = planScan(geo, from, to, step)
+  // Real wavelength = turntable's reading + offset
+  const offsetFor = (s: TurntableStatus) => {
+    const o = state.config.offset
+    return o && Math.abs(o.theta - s.theta) < 0.001 ? o.nm : 0
+  }
   stopRequested = false
-  set({ running: true, phase: 'start', index: 0, total: centres.length, nm: null, frames: 0, clipped: [], error: null })
+  set({ running: true, phase: 'start', index: 0, total: centres.length, nm: null, frames: 0, clipped: [], error: null, lampFit: null })
   let wake: WakeLockSentinel | null = null
   try {
     if (centres.length === 0) throw new ScanError('Sc_ErrPlan')
     checkCamera()
     const s0 = await turntableCommand('?')
+    const off = offsetFor(s0)
     // The old frames go only once the camera and the turntable have answered
     // Same exposure everywhere: matching the intensity from frame to frame would only add drift
     resetMosaicForScan(!!camera.poa?.info?.exposureUs?.auto)
     wake = (await navigator.wakeLock?.request('screen').catch(() => null)) ?? null
-    await moveTo(Math.max(1, centres[0] - RUN_UP_DEG * Math.abs(s0.nmPerDeg)), false)
+    await moveTo(Math.max(1, centres[0] - off - RUN_UP_DEG * Math.abs(s0.nmPerDeg)), false)
     for (let i = 0; i < centres.length; i++) {
       checkStop()
       set({ phase: 'move', nm: centres[i] })
-      const at = await moveTo(centres[i], true)
+      const at = await moveTo(centres[i] - off, true)
       checkStop()
-      set({ phase: 'expose', nm: at.nm, frames: 0 })
+      set({ phase: 'expose', nm: at.nm + off, frames: 0 })
       const col = await expose(dwell * 1000)
       // Somebody turned the knob during the exposure: the frame is smeared
       const after = await turntableCommand('?')
       if (after.moving || Math.abs(after.nm - at.nm) > 0.05) throw new ScanError('Sc_ErrMoved')
       const mean = col.mean()
       if (!mean) throw new ScanError('Sc_ErrNoFrames')
-      addScanTile(scanTile(geo, mean, at.nm))
-      set({ index: i + 1, frames: col.frames, clipped: col.clipped ? [...state.clipped, at.nm] : state.clipped })
+      addScanTile({ ...scanTile(geo, mean, at.nm + off), hint: Math.round(at.nm * 100) / 100 })
+      set({ index: i + 1, frames: col.frames, clipped: col.clipped ? [...state.clipped, at.nm + off] : state.clipped })
     }
+    calibrateScan(true)
     set({ phase: 'done' })
   } catch (e) {
     await turntableCommand('S').catch(() => undefined)

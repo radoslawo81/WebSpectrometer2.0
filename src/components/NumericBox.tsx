@@ -11,10 +11,11 @@ interface Props {
   highlight?: boolean // Orange background RGB(255,200,110) when deviating from the default
   width?: number
   decimals?: number
+  noWheel?: boolean // in a scrolling window: scrolling over the box must not change it
   onChange: (v: number) => void
 }
 
-export function NumericBox({ value, min, max, step = 1, defaultValue, highlight, width = 44, decimals = 0, onChange }: Props) {
+export function NumericBox({ value, min, max, step = 1, defaultValue, highlight, width = 44, decimals = 0, noWheel, onChange }: Props) {
   const [text, setText] = useState<string | null>(null)
   const dragRef = useRef<{ startY: number; startValue: number } | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -26,7 +27,7 @@ export function NumericBox({ value, min, max, step = 1, defaultValue, highlight,
 
   useEffect(() => {
     const el = inputRef.current
-    if (!el) return
+    if (!el || noWheel) return
     // Wheel ±1 (passive:false is required for preventDefault)
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()

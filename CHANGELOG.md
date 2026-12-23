@@ -2,6 +2,13 @@
 
 All notable changes of WebSpectrometer2.0. Versions before 2.0.0 were published as the fork `radoslawo81/WebSpectrometer`.
 
+## 2.12.2 – 2026-12-23
+
+- Automatic scan: when the scan shows the mercury lines of a fluorescent lamp, the wavelength scale is fitted to them at once, without pressing the button. The mean offset of the turntable's scale is kept and applied to the next scans of any source, until the turntable is calibrated again
+- Automatic scan: the dispersion is no longer fitted frame by frame, where it drifted by up to 3 %
+- Automatic scan: after the fit, a frame without lamp lines can no longer be pulled more than 1.5 nm away by a false match
+- Automatic scan: scrolling the window with the pointer over a number box no longer changes the range, step, stop time or focal length
+
 ## 2.12.1 – 2026-12-23
 
 - Automatic scan: *Fit to fluorescent lamp lines* corrects a finished scan on the lamp's mercury and argon lines (offset of every frame and the common dispersion) and keeps the focal length found for the next scans. A wrong focal length made the frames drift apart, by up to 20 nm over 400–700 nm
