@@ -107,6 +107,16 @@ export function captureTile(name: string, hint: number | null, fixed: boolean): 
   return true
 }
 
+// Automatic scan: start with an empty mosaic, then add frames with their own axis
+export function resetMosaicForScan(matchGain: boolean): void {
+  set([], { ...state.options, matchGain })
+}
+
+export function addScanTile(t: MosaicTile): void {
+  const id = nextId()
+  set([...state.tiles, { ...t, id, name: `#${id}` }], state.options)
+}
+
 // Add spectrum files (CSV/TXT saved by this app or Theremino Spectrometer); returns names that could not be read
 export async function addTileFiles(files: File[]): Promise<string[]> {
   const bad: string[] = []
