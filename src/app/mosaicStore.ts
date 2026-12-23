@@ -117,6 +117,10 @@ export function addScanTile(t: MosaicTile): void {
   set([...state.tiles, { ...t, id, name: `#${id}` }], state.options)
 }
 
+export function replaceTiles(tiles: MosaicTile[]): void {
+  set(tiles, state.options)
+}
+
 // Add spectrum files (CSV/TXT saved by this app or Theremino Spectrometer); returns names that could not be read
 export async function addTileFiles(files: File[]): Promise<string[]> {
   const bad: string[] = []

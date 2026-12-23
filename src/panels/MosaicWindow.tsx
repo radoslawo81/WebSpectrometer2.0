@@ -283,7 +283,7 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
       <div style={{ padding: 8, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, maxHeight: 'calc(100vh - 90px)', overflowY: 'auto' }}>
         <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t('Mz_Intro')}</div>
 
-        <ScanSection frames={tiles.length} />
+        <ScanSection frames={tiles.length} scanned={tiles.some((tl) => tl.motor)} />
 
         {/* Planning: overlap, direction, frames needed */}
         <div className="field-row" style={{ gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>

@@ -2,6 +2,10 @@
 
 All notable changes of WebSpectrometer2.0. Versions before 2.0.0 were published as the fork `radoslawo81/WebSpectrometer`.
 
+## 2.12.1 – 2026-12-23
+
+- Automatic scan: *Fit to fluorescent lamp lines* corrects a finished scan on the lamp's mercury and argon lines (offset of every frame and the common dispersion) and keeps the focal length found for the next scans. A wrong focal length made the frames drift apart, by up to 20 nm over 400–700 nm
+
 ## 2.12.0 – 2026-12-23
 
 - **Automatic scan** (*Tools → Spectrum mosaic*, section at the top): with a motorized grating (ObrotnicaSolEx turntable, over Wi-Fi or USB) the program scans a chosen wavelength range by itself. Range, step (nm) and stop time are set by the user; the grating moves upwards only, every frame is averaged from camera frames exposed after the motor stopped, and the frames are stitched into one spectrum. Each frame gets its wavelength axis from the turntable position and the grating equation (dispersion changes by about a quarter between 400 and 700 nm). Frames whose overlap has no lines are placed by the turntable position instead of being skipped. Overexposed frames are listed, and the scan stops if the grating is moved by hand
