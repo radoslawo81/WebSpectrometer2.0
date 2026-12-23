@@ -2,10 +2,12 @@
 // frames for the dwell time and add the result to the spectrum mosaic. Runs outside React, so the
 // scan continues when the window is closed.
 import { useSyncExternalStore } from 'react'
-import { DwellCollector, planScan, scanTile, type ScanGeometry } from '../core/scan'
+import { tileCentre, tileWidth } from '../core/mosaic'
+import { DwellCollector, frameRange, planScan, scanTile, type ScanGeometry } from '../core/scan'
+import { fitScanToLamp } from '../core/scanFit'
 import { camera, subscribeRawFrame } from './engine'
 import { fittedModel, getGratingState } from './gratingStore'
-import { addScanTile, resetMosaicForScan } from './mosaicStore'
+import { addScanTile, getMosaicState, replaceTiles, resetMosaicForScan } from './mosaicStore'
 import { getState } from './store'
 import { turntableCommand, TurntableError, type TurntableStatus } from './turntable'
 
@@ -14,6 +16,7 @@ export interface ScanConfig {
   to: number
   step: number // nm between neighbouring frames
   dwell: number // s at each position
+  focal: number | null // mm, sets nm per pixel; null: from the grating model window
 }
 
 export interface ScanState {
@@ -29,7 +32,7 @@ export interface ScanState {
 }
 
 const STORAGE_KEY = 'webspectrometer.scan'
-export const DEFAULT_SCAN: ScanConfig = { from: 400, to: 700, step: 8, dwell: 2 }
+export const DEFAULT_SCAN: ScanConfig = { from: 400, to: 700, step: 8, dwell: 2, focal: null }
 const SETTLE_MS = 500 // rest after the motor stops (the frame of the instrument flexes)
 const RUN_UP_DEG = 2.5 // the first frame is approached from below by more than the play of the drive
 const REACH_NM = 0.3 // accepted distance from the commanded position (one motor step ≈ 0.13 nm)
@@ -44,6 +47,7 @@ function load(): ScanConfig {
     const s = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Partial<ScanConfig>
     const c = { ...DEFAULT_SCAN }
     for (const k of ['from', 'to', 'step', 'dwell'] as const) if (Number.isFinite(s[k])) c[k] = s[k] as number
+    if (typeof s.focal === 'number' && s.focal > 1) c.focal = s.focal
     return c
   } catch {
     return { ...DEFAULT_SCAN }
@@ -88,16 +92,39 @@ export function setScanConfig(patch: Partial<ScanConfig>): void {
   }
 }
 
-// Geometry from the grating model window; the fitted focal length when it is close to the lens value
+// Geometry from the grating model window, the focal length from the last fit to lamp lines. Else the fitted focal length when it is close to the lens value
 export function scanGeometry(): ScanGeometry {
   const { setup } = getGratingState()
   const f = fittedModel()?.params.focal
   return {
     lines: setup.lines,
     deviation: setup.deviation,
-    focal: f !== undefined && Math.abs(f / setup.focal - 1) < 0.1 ? f : setup.focal,
+    focal: state.config.focal ?? (f !== undefined && Math.abs(f / setup.focal - 1) < 0.1 ? f : setup.focal),
     sensorWidth: setup.samples * setup.pixel * 1e-3,
   }
+}
+
+export interface LampFit {
+  focal: number
+  frames: number
+  lines: number
+}
+
+// Correct the frames of the last scan (fluorescent lamp) on its Hg and Ar lines and keep the focal
+// length found for the next scans; null: not enough lines
+export function calibrateScan(): LampFit | null {
+  const { tiles } = getMosaicState()
+  const fit = fitScanToLamp(tiles)
+  const t = fit?.tiles.find((q) => q.motor && q.fixed)
+  if (!fit || !t) return null
+  // nm per pixel goes with 1 / f: the focal length that gives this frame its corrected width
+  const geo = scanGeometry()
+  const [a, b] = frameRange(geo, tileCentre(t))
+  const n = t.values.length
+  const focal = Math.round(((geo.focal * (b - a) * (n - 1)) / n / tileWidth(t)) * 10) / 10
+  replaceTiles(fit.tiles)
+  setScanConfig({ focal })
+  return { focal, frames: fit.frames, lines: fit.lines.length }
 }
 
 // Exposure time when the camera reports it (Player One bridge), ms

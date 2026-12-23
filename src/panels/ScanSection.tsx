@@ -1,11 +1,11 @@
 // Automatic scan with the motorized grating (part of the spectrum mosaic window, web-only)
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { ToggleButton } from '../components/ToggleButton'
 import { NumericBox } from '../components/NumericBox'
 import { useT } from '../i18n'
 import { useAppState } from '../app/store'
 import { useGrating } from '../app/gratingStore'
-import { DEFAULT_SCAN, exposureMs, scanGeometry, setScanConfig, startScan, stopScan, useScan } from '../app/scanStore'
+import { calibrateScan, DEFAULT_SCAN, exposureMs, type LampFit, scanGeometry, setScanConfig, startScan, stopScan, useScan } from '../app/scanStore'
 import { configureTurntable, connectTurntable, disconnectTurntable, useTurntable } from '../app/turntable'
 import { planScan, scanOverlap } from '../core/scan'
 
@@ -15,20 +15,21 @@ const amber = 'rgb(170,100,0)'
 
 const duration = (s: number) => (s < 90 ? `${Math.round(s)} s` : `${Math.round(s / 60)} min`)
 
-export function ScanSection({ frames }: { frames: number }) {
+export function ScanSection({ frames, scanned }: { frames: number; scanned: boolean }) {
   const t = useT()
   const { runtime } = useAppState()
   const tt = useTurntable()
   const scan = useScan()
   const { fit, setup } = useGrating()
-  const { from, to, step, dwell } = scan.config
+  const { from, to, step, dwell, focal } = scan.config
+  const [lampFit, setLampFit] = useState<LampFit | 'none' | null>(null)
 
   const plan = useMemo(() => {
     const geo = scanGeometry()
     const centres = planScan(geo, from, to, step)
     return { n: centres.length, overlap: scanOverlap(geo, centres, step) }
     // scanGeometry reads the grating model
-  }, [from, to, step, fit, setup])
+  }, [from, to, step, focal, fit, setup])
 
   const camera = runtime.connected && runtime.fileMode === null
   const exp = exposureMs()
@@ -38,6 +39,7 @@ export function ScanSection({ frames }: { frames: number }) {
     1.2 + (st ? step / Math.max(1, Math.abs(st.nmPerDeg)) / Math.max(0.1, st.speed) : 0.5) + Math.max(dwell, exp !== null ? (1.5 * exp) / 1000 : 0)
   const start = () => {
     if (frames > 0 && !confirm(t('Sc_ReplaceConfirm').replace('{n}', String(frames)))) return
+    setLampFit(null)
     void startScan()
   }
 
@@ -118,6 +120,11 @@ export function ScanSection({ frames }: { frames: number }) {
           onChange={(v) => setScanConfig({ dwell: v })}
         />
         <span>s</span>
+        <span style={{ marginLeft: 8 }} title={t('Sc_FocalTip')}>
+          {t('Sc_Focal')}
+        </span>
+        <NumericBox value={scanGeometry().focal} min={10} max={2000} step={0.5} decimals={1} width={48} onChange={(v) => setScanConfig({ focal: v })} />
+        <span>mm</span>
       </div>
 
       {plan.n === 0 ? (
@@ -174,6 +181,19 @@ export function ScanSection({ frames }: { frames: number }) {
       )}
       {scan.clipped.length > 0 && (
         <div style={{ ...small, color: amber }}>{t('Sc_Clipped').replace('{l}', scan.clipped.map((c) => c.toFixed(0)).join(', '))}</div>
+      )}
+      {scanned && !scan.running && (
+        <div className="field-row" style={row}>
+          <ToggleButton onClick={() => setLampFit(calibrateScan() ?? 'none')} title={t('Sc_FitTip')}>
+            {t('Sc_Fit')}
+          </ToggleButton>
+          {lampFit === 'none' && <span style={{ ...small, color: red }}>{t('Sc_FitNone')}</span>}
+          {lampFit !== null && lampFit !== 'none' && (
+            <span style={{ ...small, color: green }}>
+              {t('Sc_FitDone').replace('{l}', String(lampFit.lines)).replace('{n}', String(lampFit.frames))}
+            </span>
+          )}
+        </div>
       )}
       <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{t('Sc_Note')}</div>
     </fieldset>

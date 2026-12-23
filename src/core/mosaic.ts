@@ -466,11 +466,12 @@ function priorFor(
 }
 
 // Motorized grating: the position is known, only its error is searched. `matched`: frames placed on
-// lines. The error is predicted from the last of them and from the travel error (nm per nm)
+// lines. The error is predicted from the nearest of them and from the travel error (nm per nm)
 // seen so far; the search widens with the distance from it
 function motorPrior(tiles: MosaicTile[], pl: (Placement | null)[], matched: number[], i: number): Prior {
   const w = Math.abs(tileWidth(tiles[i]))
-  const last = matched[matched.length - 1]
+  const cen = tileCentre(tiles[i])
+  const near = matched.reduce((a, b) => (Math.abs(tileCentre(tiles[b]) - cen) <= Math.abs(tileCentre(tiles[a]) - cen) ? b : a))
   const at = matched.map((j) => tileCentre(tiles[j]))
   const sh = matched.map((j) => (pl[j] as Placement).shift)
   const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length
@@ -482,8 +483,8 @@ function motorPrior(tiles: MosaicTile[], pl: (Placement | null)[], matched: numb
     sxy += (x - ma) * (sh[k] - ms)
     sxx += (x - ma) ** 2
   })
-  const distance = tileCentre(tiles[i]) - tileCentre(tiles[last])
-  const p = pl[last] as Placement
+  const distance = cen - tileCentre(tiles[near])
+  const p = pl[near] as Placement
   const shift = p.shift + (sxy / sxx) * distance
   const tol = Math.min(0.3 * w, MOTOR_TOL + MOTOR_TRAVEL_ERR * Math.abs(distance))
   return { shift, lo: shift - tol, hi: shift + tol, scale: p.scale }
@@ -554,7 +555,7 @@ export function assembleMosaic(tiles: MosaicTile[], opts: MosaicOptions): Mosaic
     pl[0] = unit('anchor')
   }
   let learned: number | null = null
-  const matched = [pl.findIndex((p) => p !== null)] // motorized scan: frames whose position is certain
+  const matched = pl.flatMap((p, i) => (p ? [i] : [])) // motorized scan: frames whose position is certain
   for (let i = 0; i < tiles.length; i++) {
     if (pl[i]) continue
     const t = tiles[i]
