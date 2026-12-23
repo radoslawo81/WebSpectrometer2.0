@@ -1,0 +1,210 @@
+// Automatic scan (web-only): turn the grating step by step, wait until it rests, average the camera
+// frames for the dwell time and add the result to the spectrum mosaic. Runs outside React, so the
+// scan continues when the window is closed.
+import { useSyncExternalStore } from 'react'
+import { DwellCollector, planScan, scanTile, type ScanGeometry } from '../core/scan'
+import { camera, subscribeRawFrame } from './engine'
+import { fittedModel, getGratingState } from './gratingStore'
+import { addScanTile, resetMosaicForScan } from './mosaicStore'
+import { getState } from './store'
+import { turntableCommand, TurntableError, type TurntableStatus } from './turntable'
+
+export interface ScanConfig {
+  from: number // nm
+  to: number
+  step: number // nm between neighbouring frames
+  dwell: number // s at each position
+}
+
+export interface ScanState {
+  config: ScanConfig
+  running: boolean
+  phase: 'idle' | 'start' | 'move' | 'expose' | 'done' | 'stopped' | 'error'
+  index: number // frames finished
+  total: number
+  nm: number | null // current centre
+  frames: number // camera frames averaged at the last position
+  clipped: number[] // centres of the frames with saturated pixels
+  error: string | null
+}
+
+const STORAGE_KEY = 'webspectrometer.scan'
+export const DEFAULT_SCAN: ScanConfig = { from: 400, to: 700, step: 8, dwell: 2 }
+const SETTLE_MS = 500 // rest after the motor stops (the frame of the instrument flexes)
+const RUN_UP_DEG = 2.5 // the first frame is approached from below by more than the play of the drive
+const REACH_NM = 0.3 // accepted distance from the commanded position (one motor step ≈ 0.13 nm)
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+
+class ScanError extends Error {}
+class Stopped extends Error {}
+
+function load(): ScanConfig {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Partial<ScanConfig>
+    const c = { ...DEFAULT_SCAN }
+    for (const k of ['from', 'to', 'step', 'dwell'] as const) if (Number.isFinite(s[k])) c[k] = s[k] as number
+    return c
+  } catch {
+    return { ...DEFAULT_SCAN }
+  }
+}
+
+let state: ScanState = {
+  config: load(),
+  running: false,
+  phase: 'idle',
+  index: 0,
+  total: 0,
+  nm: null,
+  frames: 0,
+  clipped: [],
+  error: null,
+}
+let stopRequested = false
+const listeners = new Set<() => void>()
+
+function set(patch: Partial<ScanState>): void {
+  state = { ...state, ...patch }
+  for (const l of listeners) l()
+}
+
+export function useScan(): ScanState {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+    () => state,
+  )
+}
+
+export function setScanConfig(patch: Partial<ScanConfig>): void {
+  set({ config: { ...state.config, ...patch } })
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state.config))
+  } catch {
+    // ignore
+  }
+}
+
+// Geometry from the grating model window; the fitted focal length when it is close to the lens value
+export function scanGeometry(): ScanGeometry {
+  const { setup } = getGratingState()
+  const f = fittedModel()?.params.focal
+  return {
+    lines: setup.lines,
+    deviation: setup.deviation,
+    focal: f !== undefined && Math.abs(f / setup.focal - 1) < 0.1 ? f : setup.focal,
+    sensorWidth: setup.samples * setup.pixel * 1e-3,
+  }
+}
+
+// Exposure time when the camera reports it (Player One bridge), ms
+export function exposureMs(): number | null {
+  const us = camera.poa?.info?.exposureUs?.value
+  return us !== undefined ? us / 1000 : null
+}
+
+function checkCamera(): void {
+  const { runtime, settings } = getState()
+  if (!runtime.connected || runtime.fileMode !== null || settings.SensorType !== 'WebCam') throw new ScanError('Sc_ErrCamera')
+}
+
+function checkStop(): void {
+  if (stopRequested) throw new Stopped()
+}
+
+// Move and wait until the motor rests; `exact`: the position must be the commanded one
+async function moveTo(nm: number, exact: boolean): Promise<TurntableStatus> {
+  let s = await turntableCommand(`L ${nm.toFixed(3)}`)
+  if (!s.enabled) throw new ScanError('Sc_ErrDisabled')
+  if (s.outsideLimits) throw new ScanError('Sc_ErrLimits')
+  const travel = Math.abs(s.target - s.angle) + 2 * s.backlash
+  const end = performance.now() + (travel / Math.max(0.1, s.speed)) * 2000 + 15000
+  while (s.moving) {
+    checkStop()
+    if (performance.now() > end) throw new ScanError('Sc_ErrTimeout')
+    await sleep(200)
+    s = await turntableCommand('?')
+  }
+  if (exact && Math.abs(s.nm - nm) > REACH_NM) throw new ScanError('Sc_ErrReach')
+  return s
+}
+
+function expose(dwellMs: number): Promise<DwellCollector> {
+  return new Promise((resolve, reject) => {
+    const col = new DwellCollector(performance.now() + SETTLE_MS, dwellMs)
+    let lastFrame = performance.now()
+    const finish = (err?: Error) => {
+      unsubscribe()
+      clearInterval(watch)
+      if (err) reject(err)
+      else resolve(col)
+    }
+    const unsubscribe = subscribeRawFrame((f) => {
+      lastFrame = performance.now()
+      if (col.add(f.samples, f.clipped, lastFrame, exposureMs())) finish()
+      else if (col.frames !== state.frames) set({ frames: col.frames })
+    })
+    const watch = setInterval(() => {
+      if (stopRequested) return finish(new Stopped())
+      try {
+        checkCamera()
+      } catch (e) {
+        return finish(e as Error)
+      }
+      if (performance.now() - lastFrame > 15000 + 3 * (exposureMs() ?? 5000)) finish(new ScanError('Sc_ErrNoFrames'))
+    }, 200)
+  })
+}
+
+export async function startScan(): Promise<void> {
+  if (state.running) return
+  const { from, to, step, dwell } = state.config
+  const geo = scanGeometry()
+  const centres = planScan(geo, from, to, step)
+  stopRequested = false
+  set({ running: true, phase: 'start', index: 0, total: centres.length, nm: null, frames: 0, clipped: [], error: null })
+  let wake: WakeLockSentinel | null = null
+  try {
+    if (centres.length === 0) throw new ScanError('Sc_ErrPlan')
+    checkCamera()
+    const s0 = await turntableCommand('?')
+    // The old frames go only once the camera and the turntable have answered
+    // Same exposure everywhere: matching the intensity from frame to frame would only add drift
+    resetMosaicForScan(!!camera.poa?.info?.exposureUs?.auto)
+    wake = (await navigator.wakeLock?.request('screen').catch(() => null)) ?? null
+    await moveTo(Math.max(1, centres[0] - RUN_UP_DEG * Math.abs(s0.nmPerDeg)), false)
+    for (let i = 0; i < centres.length; i++) {
+      checkStop()
+      set({ phase: 'move', nm: centres[i] })
+      const at = await moveTo(centres[i], true)
+      checkStop()
+      set({ phase: 'expose', nm: at.nm, frames: 0 })
+      const col = await expose(dwell * 1000)
+      // Somebody turned the knob during the exposure: the frame is smeared
+      const after = await turntableCommand('?')
+      if (after.moving || Math.abs(after.nm - at.nm) > 0.05) throw new ScanError('Sc_ErrMoved')
+      const mean = col.mean()
+      if (!mean) throw new ScanError('Sc_ErrNoFrames')
+      addScanTile(scanTile(geo, mean, at.nm))
+      set({ index: i + 1, frames: col.frames, clipped: col.clipped ? [...state.clipped, at.nm] : state.clipped })
+    }
+    set({ phase: 'done' })
+  } catch (e) {
+    await turntableCommand('S').catch(() => undefined)
+    if (e instanceof Stopped) set({ phase: 'stopped' })
+    else if (e instanceof ScanError || e instanceof TurntableError) set({ phase: 'error', error: e.message })
+    else {
+      set({ phase: 'error', error: String(e) })
+    }
+  } finally {
+    void wake?.release().catch(() => undefined)
+    set({ running: false })
+  }
+}
+
+export function stopScan(): void {
+  if (state.running) stopRequested = true
+}

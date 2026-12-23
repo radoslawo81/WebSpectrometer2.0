@@ -31,6 +31,8 @@ import {
 } from '../core/mosaic'
 import { downloadText } from '../core/files'
 import { useWindowPos } from './useWindowPos'
+import { ScanSection } from './ScanSection'
+import { useScan } from '../app/scanStore'
 import { setDial, useGrating } from '../app/gratingStore'
 import { coverage } from '../core/gratingModel'
 
@@ -39,7 +41,7 @@ const red = 'rgb(190,0,0)'
 const green = 'rgb(0,110,0)'
 const amber = 'rgb(170,100,0)'
 
-const statusColor = (s: PlaceStatus) => (s === 'ok' || s === 'anchor' || s === 'fixed' ? green : s === 'weak' ? amber : red)
+const statusColor = (s: PlaceStatus) => (s === 'ok' || s === 'anchor' || s === 'fixed' ? green : s === 'weak' ? amber : s === 'motor' ? 'var(--text-muted)' : red)
 
 function pickFiles(): Promise<File[]> {
   return new Promise((resolve) => {
@@ -93,7 +95,9 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
   const [previewView, setPreviewView] = useState<'last' | 'all'>('last')
   const [previewSqrt, setPreviewSqrt] = useState(false)
 
-  const live = runtime.connected && runtime.fileMode === null
+  const scanning = useScan().running
+  // Frames of a scan have their own axis: the live overlap check needs the one of the camera image
+  const live = runtime.connected && runtime.fileMode === null && !tiles.some((tl) => tl.motor) && !scanning
   // Keep the newest frame in view: after every capture the list scrolls to its last row
   const listRef = useRef<HTMLDivElement | null>(null)
   const prevCount = useRef(tiles.length)
@@ -152,7 +156,7 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
       const cur = rt.connected && rt.fileMode === null ? currentSpectrumTile() : null
       setFrameWidth(cur ? cur.step * cur.values.length : null)
       const st = getMosaicState()
-      if (!cur || st.tiles.length === 0 || !st.result) {
+      if (!cur || st.tiles.length === 0 || !st.result || st.tiles.some((tl) => tl.motor)) {
         setProbe(null)
         history.current = []
         return
@@ -279,6 +283,8 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
       <div style={{ padding: 8, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, maxHeight: 'calc(100vh - 90px)', overflowY: 'auto' }}>
         <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t('Mz_Intro')}</div>
 
+        <ScanSection frames={tiles.length} />
+
         {/* Planning: overlap, direction, frames needed */}
         <div className="field-row" style={{ gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
           <span title={t('Mz_OverlapTip')}>{t('Mz_Overlap')}</span>
@@ -366,7 +372,7 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
           <ToggleButton onClick={() => void addFiles()} title={t('Mz_AddFilesTip')}>
             {t('Mz_AddFiles')}
           </ToggleButton>
-          {tiles.length > 0 && (
+          {tiles.length > 0 && !scanning && (
             <ToggleButton onClick={() => confirm(t('Mz_ClearConfirm')) && clearTiles()}>{t('Mz_Clear')}</ToggleButton>
           )}
         </div>
@@ -456,7 +462,9 @@ export function MosaicWindow({ onClose }: { onClose: () => void }) {
                     <td>{registered ? `${p.scale.toFixed(4)}${p.scaleFitted ? '' : '*'}` : '—'}</td>
                     <td>{p.gain.toFixed(3)}</td>
                     <td style={{ color: statusColor(p.status) }} title={t(`Mz_St_${p.status}`)}>
-                      {registered
+                      {p.status === 'motor'
+                        ? t('Mz_ByMotor')
+                        : registered
                         ? `${p.score.toFixed(2)} · ${Math.round(p.overlap * 100)} % · ${p.features}${p.included ? '' : ` · ${t('Mz_Skipped')}`}`
                         : t(p.status === 'anchor' ? 'Mz_Anchor' : 'Mz_Fixed')}
                     </td>

@@ -17,6 +17,7 @@ export interface MosaicTile {
   values: Float64Array
   fixed: boolean // keep the captured calibration, do not register
   hint: number | null // approximate centre wavelength (e.g. read from the grating scale ring)
+  motor?: boolean // axis computed from the motorized grating's position: good to a few nm, never guessed
 }
 
 export type MosaicDirection = 1 | -1 | 0 // next frame towards longer (1) / shorter (-1) wavelengths, 0 = either
@@ -39,7 +40,8 @@ export const DEFAULT_MOSAIC_OPTIONS: MosaicOptions = {
   includeUncertain: false,
 }
 
-export type PlaceStatus = 'anchor' | 'fixed' | 'ok' | 'weak' | 'failed'
+// 'motor': no reliable match, placed by the position of the motorized grating
+export type PlaceStatus = 'anchor' | 'fixed' | 'motor' | 'ok' | 'weak' | 'failed'
 
 export interface Placement {
   shift: number // nm added after scaling about the tile centre
@@ -69,6 +71,11 @@ const MIN_OVERLAP = 0.08
 const MAX_SCALE_DEV = 0.01
 const MIN_SCALE_NCC = 0.8
 const MAX_GRID = 400000
+// Motorized grating: repeatability of a stop (nm) and error of the travelled distance (flexing frame)
+const MOTOR_TOL = 2
+const MOTOR_TRAVEL_ERR = 0.12
+// Weight of “no travel error” in its fit: (stop error 0.7 nm / typical travel error 6 %)²
+const MOTOR_RATE_PRIOR = 136
 
 export function tileLength(t: MosaicTile): number {
   return t.values.length
@@ -129,17 +136,17 @@ function edgeWeight(k: number, c: number, n: number): number {
   return Math.max(1e-3, 0.5 - 0.5 * Math.cos(Math.PI * d))
 }
 
-function buildGrid(tiles: MosaicTile[], pl: (Placement | null)[], opts: MosaicOptions, gsFixed?: number): Grid | null {
+function buildGrid(tiles: MosaicTile[], pl: (Placement | null)[], opts: MosaicOptions): Grid | null {
   let lo = Infinity
   let hi = -Infinity
-  let gs = gsFixed ?? Infinity
+  let gs = Infinity
   for (let i = 0; i < tiles.length; i++) {
     const p = pl[i]
     if (!p || !p.included) continue
     const [a, b] = placedRange(tiles[i], p, opts.edgeCrop)
     lo = Math.min(lo, a)
     hi = Math.max(hi, b)
-    if (gsFixed === undefined) gs = Math.min(gs, Math.abs(tiles[i].step * p.scale))
+    gs = Math.min(gs, Math.abs(tiles[i].step * p.scale))
   }
   if (!Number.isFinite(lo) || !(gs > 0)) return null
   let len = Math.floor((hi - lo) / gs) + 1
@@ -458,6 +465,30 @@ function priorFor(
   return { shift: 0, lo: -0.15 * w, hi: 0.15 * w, scale: 1 }
 }
 
+// Motorized grating: the position is known, only its error is searched. `matched`: frames placed on
+// lines. The error is predicted from the last of them and from the travel error (nm per nm)
+// seen so far; the search widens with the distance from it
+function motorPrior(tiles: MosaicTile[], pl: (Placement | null)[], matched: number[], i: number): Prior {
+  const w = Math.abs(tileWidth(tiles[i]))
+  const last = matched[matched.length - 1]
+  const at = matched.map((j) => tileCentre(tiles[j]))
+  const sh = matched.map((j) => (pl[j] as Placement).shift)
+  const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length
+  const ma = mean(at)
+  const ms = mean(sh)
+  let sxy = 0
+  let sxx = MOTOR_RATE_PRIOR
+  at.forEach((x, k) => {
+    sxy += (x - ma) * (sh[k] - ms)
+    sxx += (x - ma) ** 2
+  })
+  const distance = tileCentre(tiles[i]) - tileCentre(tiles[last])
+  const p = pl[last] as Placement
+  const shift = p.shift + (sxy / sxx) * distance
+  const tol = Math.min(0.3 * w, MOTOR_TOL + MOTOR_TRAVEL_ERR * Math.abs(distance))
+  return { shift, lo: shift - tol, hi: shift + tol, scale: p.scale }
+}
+
 function gainFor(t: MosaicTile, p: Placement, g: Grid, crop: number): number | null {
   const n = t.values.length
   const c = Math.floor(n * crop)
@@ -523,6 +554,7 @@ export function assembleMosaic(tiles: MosaicTile[], opts: MosaicOptions): Mosaic
     pl[0] = unit('anchor')
   }
   let learned: number | null = null
+  const matched = [pl.findIndex((p) => p !== null)] // motorized scan: frames whose position is certain
   for (let i = 0; i < tiles.length; i++) {
     if (pl[i]) continue
     const t = tiles[i]
@@ -532,13 +564,16 @@ export function assembleMosaic(tiles: MosaicTile[], opts: MosaicOptions): Mosaic
     while (j >= 0 && !(pl[j] && (pl[j] as Placement).included)) j--
     const prev = j >= 0 ? tiles[j] : null
     const prevP = j >= 0 ? pl[j] : null
-    const prior = priorFor(t, prev, prevP, opts, learned, i - j)
+    const motor = !!(t.motor && tiles[matched[0]].motor)
+    const prior = motor ? motorPrior(tiles, pl, matched, i) : priorFor(t, prev, prevP, opts, learned, i - j)
     if (!g) {
       pl[i] = { ...unit('failed'), shift: prior.shift, scale: prior.scale, score: 0, included: false }
       continue
     }
     const r = register(t, g, prior, opts, false)
-    const status = statusOf(r)
+    const found = statusOf(r)
+    const status: PlaceStatus = motor && found !== 'ok' ? 'motor' : found
+    if (motor && status === 'ok') matched.push(i)
     const p: Placement = {
       shift: r.shift,
       scale: r.scale,
@@ -549,9 +584,9 @@ export function assembleMosaic(tiles: MosaicTile[], opts: MosaicOptions): Mosaic
       ambiguity: r.ambiguity,
       scaleFitted: r.scaleFitted,
       status,
-      included: status === 'ok' || (status === 'weak' && opts.includeUncertain),
+      included: status === 'ok' || status === 'motor' || (status === 'weak' && opts.includeUncertain),
     }
-    if (p.status === 'failed') {
+    if (p.status === 'failed' || p.status === 'motor') {
       p.shift = prior.shift
       p.scale = prior.scale
     }

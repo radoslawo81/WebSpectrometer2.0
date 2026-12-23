@@ -45,7 +45,7 @@ export function NumericBox({ value, min, max, step = 1, defaultValue, highlight,
       onChange={(e) => setText(e.target.value)}
       onBlur={() => {
         if (text !== null) {
-          const v = Number.parseFloat(text)
+          const v = Number.parseFloat(text.replace(',', '.'))
           if (Number.isFinite(v)) commit(v)
           setText(null)
         }
