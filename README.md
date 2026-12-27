@@ -70,7 +70,7 @@ No installation: open it in a Chromium-based browser (Chrome, Edge, Opera, Brave
 4. **Wavelength calibration** – point the spectrometer at a fluorescent lamp (or a UVC lamp) and use *Tools → Auto calibration…*, or drag the 436 / 546 nm labels onto the mercury lines.
 5. **Spectral response calibration** (for CCT, CRI and true spectrum shapes) – *Light quality → Calibration & details…*: choose the source (e.g. incandescent bulb), click **Calibrate**, then switch on **Corrected** in the status bar.
 
-**Player One astronomy cameras (e.g. Neptune-M):** they are not webcams, so they connect through a small local bridge. Cheat sheet (PL / EN): [bridge/README.md](bridge/README.md#ściąga--cheat-sheet).
+**Player One astronomy cameras (e.g. Neptune-M):** they are not webcams, so they connect through a small local bridge. Cheat sheet (PL / EN): [macOS](bridge/README.md#ściąga--cheat-sheet) · [Windows](bridge/README.md#windows-in-english).
 
 ## Measurement tips
 
