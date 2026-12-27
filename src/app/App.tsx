@@ -29,10 +29,11 @@ import { SpectrumView, type SpectrumMeasure } from '../spectrum/SpectrumView'
 import { StatusBar } from '../spectrum/StatusBar'
 import { setSettings, useAppState } from './store'
 import { useT } from '../i18n'
-import { loadDataText } from '../core/files'
+import { loadDataText, openDataFile } from '../core/files'
 import { initAverageAutosave, readLastSpectrum } from './averageAutosave'
 import { applyTrimPreset, connectCamera } from './engine'
 import { CalibrationHint } from '../components/CalibrationHint'
+import { NoticeBar } from '../components/NoticeBar'
 // ColorCubes logo from the VB.NET FormAbout.resx (PictureBox1, shown at 53×50)
 import aboutLogo from './icons/aboutLogo.png'
 
@@ -53,7 +54,7 @@ export function App() {
       void connectCamera().catch(() => undefined)
     } else {
       const last = readLastSpectrum()
-      if (last) void loadDataText(last, 'LastSpectrum')
+      if (last) loadDataText(last, 'LastSpectrum')
     }
   }, [])
 
@@ -87,9 +88,7 @@ export function App() {
         // Whole-window drop zone: drop a .txt/.csv to load a spectrum (§6.3)
         e.preventDefault()
         const f = e.dataTransfer.files?.[0]
-        if (f && /\.(txt|csv)$/i.test(f.name)) {
-          void f.text().then((text) => loadDataText(text, f.name))
-        }
+        if (f) void openDataFile(f)
       }}
     >
       <MenuBar onAbout={() => setShowAbout(true)} />
@@ -160,6 +159,7 @@ export function App() {
       {settings.SensorsVisible && <SensorsWindow onClose={() => setSettings({ SensorsVisible: false })} />}
       {settings.ReportVisible && <ReportWindow onClose={() => setSettings({ ReportVisible: false })} />}
       <CalibrationHint onCalibrate={() => applyTrimPreset(1000, 2000, 436, 546)} />
+      <NoticeBar />
     </div>
   )
 }

@@ -104,6 +104,12 @@ export function serializeCalibration(c: Calibration, numSamples: number): string
   return `${pad('CalibrationBins')}${bins}\r\n${pad('CalibrationNanometers')}${nms}`
 }
 
+// Both arrays strictly increasing, as interpolate() needs in either direction
+export function isMonotonic(c: Calibration): boolean {
+  const rising = (a: number[]) => a.every((v, i) => i === 0 || v > a[i - 1])
+  return rising(c.bins) && rising(c.nms)
+}
+
 // Load: if any line has fewer than 2 values, ignore the whole file (return null); restore BIN × current sample count
 export function parseCalibration(text: string, numSamples: number): Calibration | null {
   let bins: number[] | null = null
