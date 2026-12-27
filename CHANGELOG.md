@@ -2,6 +2,12 @@
 
 All notable changes of WebSpectrometer2.0. Versions before 2.0.0 were published as the fork `radoslawo81/WebSpectrometer`.
 
+## 2.14.1 – 2026-12-27
+
+- *File → Load calibration* now says what happened: calibration loaded (with the file name and the wavelength range), or wrong file, with the calibration left unchanged. It also says when the scale on the screen will not follow it (spectrum opened from a file, turntable connected)
+- A calibration file dropped on the window or opened with *Load data file* is no longer ignored silently: a message points to *File → Load calibration*. Files without a spectrum are reported too
+- A calibration file whose points are not in rising order (e.g. written with decimal commas) is refused instead of giving a nonsense scale
+
 ## 2.14.0 – 2026-12-27
 
 - **Line tilt** (*Tools → Line tilt*): live angle of the spectral lines from the vertical, for aligning the slit, grating and camera. Large reading with the direction, shift in pixels over the strip height and how much it widens the lines, the strongest line enlarged, the last minute as a graph, and the angle of every line used. Works on bright lines (lamps) and on dark ones (the Sun); with a Player One camera the full 16-bit data are used

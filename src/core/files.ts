@@ -2,9 +2,11 @@
 
 import { getState, markCalibrated, setCalibration, setRuntime } from '../app/store'
 import { activeResponse, loadDataIntoPipeline, pipeline, setIrradiance } from '../app/engine'
+import { liveAxisActive } from '../app/liveAxis'
+import { showNotice } from '../app/notice'
 import { sensorMetaPairs } from '../app/sensorMeta'
 import { recentTriad, recentUv } from '../app/uvStore'
-import { parseCalibration, serializeCalibration } from './calibration'
+import { isMonotonic, nmRange, parseCalibration, serializeCalibration } from './calibration'
 import { type IrradianceCoeffs } from './pipeline'
 
 // ---------- Common: download and file picking ----------
@@ -28,9 +30,16 @@ export function pickFile(accept: string): Promise<File | null> {
     const input = document.createElement('input')
     input.type = 'file'
     input.accept = accept
-    input.onchange = () => resolve(input.files?.[0] ?? null)
+    const done = (f: File | null) => {
+      input.remove()
+      resolve(f)
+    }
+    input.onchange = () => done(input.files?.[0] ?? null)
     // Resolve null on cancel
-    input.oncancel = () => resolve(null)
+    input.oncancel = () => done(null)
+    // In the document while the dialog is open: a detached input has no owner that keeps it alive
+    input.style.display = 'none'
+    document.body.append(input)
     input.click()
   })
 }
@@ -100,8 +109,33 @@ export function saveDataFile(): void {
 
 export async function loadDataFile(): Promise<void> {
   const f = await pickFile('.txt,.csv')
-  if (!f) return
-  await loadDataText(await f.text(), f.name)
+  if (f) await openDataFile(f)
+}
+
+// File text, or null (with a message) when the browser cannot read it
+async function readText(f: File): Promise<string | null> {
+  try {
+    return await f.text()
+  } catch {
+    showNotice({ kind: 'error', keys: ['Nt_Unreadable'], vars: { file: f.name } })
+    return null
+  }
+}
+
+// Spectrum file chosen in the menu or dropped on the window: says so when it is not one
+export async function openDataFile(f: File): Promise<void> {
+  if (!/\.(txt|csv)$/i.test(f.name)) {
+    showNotice({ kind: 'error', keys: ['Nt_BadType'], vars: { file: f.name } })
+    return
+  }
+  const text = await readText(f)
+  if (text === null) return
+  if (loadDataText(text, f.name)) {
+    showNotice(null)
+    return
+  }
+  const isCalibration = parseCalibration(text, 1) !== null
+  showNotice({ kind: 'error', keys: [isCalibration ? 'Nt_IsCalibration' : 'Nt_BadData'], vars: { file: f.name } })
 }
 
 // Info-window whitelist (Spectrometer_SetSpectrumTextFromFile): only these header keys are
@@ -165,14 +199,16 @@ export function parseDataText(text: string): { nms: number[]; values: number[]; 
   return { nms, values, meta }
 }
 
-export async function loadDataText(text: string, filename: string): Promise<void> {
+// Returns false when the text holds no spectrum
+export function loadDataText(text: string, filename: string): boolean {
   const { nms, values, meta } = parseDataText(text)
-  if (values.length < 2) return
+  if (values.length < 2) return false
   loadDataIntoPipeline(nms, values)
   // LastSpectrum files do not show metadata (§10 step 3)
   const isLast = filename.startsWith('LastSpectrum')
   setRuntime({ fileMode: filename, fileMeta: isLast ? [] : meta })
   if (!isLast) document.title = `Spectrometer - ${filename}`
+  return true
 }
 
 // ---------- Calibration file (§12.3) ----------
@@ -180,12 +216,24 @@ export async function loadDataText(text: string, filename: string): Promise<void
 export async function loadCalibrationFile(): Promise<void> {
   const f = await pickFile('.txt')
   if (!f) return
-  const st = getState()
-  const c = parseCalibration(await f.text(), st.runtime.numSamples)
-  if (c) {
-    setCalibration(c, st.runtime.numSamples)
-    markCalibrated() // Loading a calibration file counts as being calibrated
+  const text = await readText(f)
+  if (text === null) return
+  const { runtime } = getState()
+  const c = parseCalibration(text, runtime.numSamples)
+  // Points out of order (e.g. decimal commas cut to whole numbers) would give a nonsense scale
+  if (!c || !isMonotonic(c)) {
+    const isSpectrum = !c && parseDataText(text).values.length >= 2
+    showNotice({ kind: 'error', keys: [isSpectrum ? 'Nt_IsSpectrum' : 'Nt_BadCalibration'], vars: { file: f.name } })
+    return
   }
+  setCalibration(c, runtime.numSamples)
+  markCalibrated() // Loading a calibration file counts as being calibrated
+  const { nmMin, nmMax } = nmRange(c, runtime.numSamples)
+  const keys = ['Nt_CalLoaded']
+  // Cases in which the scale on the screen does not show the loaded calibration
+  if (runtime.fileMode !== null) keys.push('Nt_CalFileMode')
+  else if (liveAxisActive()) keys.push('Nt_CalTurntable')
+  showNotice({ kind: 'ok', keys, vars: { file: f.name, lo: nmMin.toFixed(1), hi: nmMax.toFixed(1) } })
 }
 
 export function saveCalibrationAs(): void {

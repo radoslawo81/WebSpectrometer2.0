@@ -65,6 +65,11 @@ export function useLiveAxis(): LiveAxisState {
   )
 }
 
+// The turntable sets the scale now, so another calibration lasts only until the grating moves
+export function liveAxisActive(): boolean {
+  return state.on && getTurntable().phase === 'on'
+}
+
 function follow(): void {
   const { phase, status } = getTurntable()
   if (!state.on || phase !== 'on' || !status) {
