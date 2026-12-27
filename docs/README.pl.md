@@ -70,6 +70,8 @@ Bez instalacji: otwórz w przeglądarce opartej na Chromium (Chrome, Edge, Opera
 4. **Kalibracja długości fali** – skieruj spektrometr na świetlówkę (albo lampę UVC) i użyj *Narzędzia → Kalibracja automatyczna…* albo przeciągnij etykiety 436 / 546 nm na linie rtęci.
 5. **Kalibracja czułości** (do CCT, CRI i prawdziwego kształtu widm) – *Jakość światła → Kalibracja i szczegóły…*: wybierz źródło (np. żarówka tradycyjna), kliknij **Kalibruj**, potem włącz **Korekcja** na dolnym pasku.
 
+**Kamery astronomiczne Player One (np. Neptune-M):** nie są kamerami internetowymi, dlatego łączą się przez mały lokalny mostek. Ściąga: [macOS](../bridge/README.md#ściąga--cheat-sheet) · [Windows](../bridge/README.md#windows-po-polsku).
+
 ## Wskazówki pomiarowe
 
 - **Dyfuzor na szczelinie** (płytka PTFE albo szkło opalowe) i stała geometria. Bez dyfuzora kształt widma zmienia się z położeniem lampy: diody LED wysyłają niebieskie światło chipu i światło luminoforu pod różnymi kątami, a szczelina widzi tylko fragment źródła. Unikaj papieru i białego plastiku – wybielacze optyczne fluoryzują pod UV i niebieskim światłem, dodając fałszywy pik 420–450 nm.

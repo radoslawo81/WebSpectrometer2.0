@@ -2,7 +2,9 @@
 
 ## Ściąga / Cheat sheet
 
-**PL – codzienne uruchomienie**
+macOS: poniżej / below · Windows: [po polsku](#windows-po-polsku) · [in English](#windows-in-english)
+
+**PL – codzienne uruchomienie (macOS)**
 
 ```bash
 cd ~/WebSpectrometer2.0
@@ -26,7 +28,7 @@ python3 bridge/poa_bridge.py
 
 Pierwsza instalacja na nowym Macu (raz): `cd ~/WebSpectrometer2.0 && bridge/setup_mac.sh` (instaluje libusb z Homebrew i pobiera SDK Player One do `bridge/sdk/`).
 
-**EN – everyday start**
+**EN – everyday start (macOS)**
 
 ```bash
 cd ~/WebSpectrometer2.0
@@ -41,6 +43,98 @@ python3 bridge/poa_bridge.py
 4. Exposure, gain and offset are under the device list and in *Video input settings*. Stop the bridge with **Ctrl+C**.
 
 `Port 8765 is already in use` means the bridge is already running in another window. `no Player One camera found`: plug the camera in and close other programs using it. First setup on a new Mac: `bridge/setup_mac.sh`.
+
+### Windows (po polsku)
+
+Polecenia wpisuj w PowerShell. Git nie jest potrzebny.
+
+**Pierwsza instalacja (raz)**
+
+1. Zainstaluj 64-bitowego Pythona 3 z [python.org](https://www.python.org/downloads/windows/). Sprawdź w nowym oknie PowerShell: `python --version`. Jeśli pojawi się `No runtimes are installed`, wpisz `py install default`.
+2. Ze [strony Player One](https://player-one-astronomy.com/service/software/) zainstaluj **Camera Driver** i pobierz do folderu Pobrane **Camera SDK** dla Windows (`PlayerOne_Camera_SDK_Windows_V….zip`). Potrzebne są oba: sam sterownik nie wystarczy.
+3. Pobierz program (to samo polecenie później go aktualizuje, folder `bridge\sdk` zostaje):
+
+   ```powershell
+   cd ~
+   Invoke-WebRequest https://github.com/radoslawo81/WebSpectrometer2.0/archive/refs/heads/main.zip -OutFile ws.zip
+   Expand-Archive ws.zip -DestinationPath . -Force
+   ```
+
+4. Rozpakuj SDK do `bridge\sdk`:
+
+   ```powershell
+   cd ~\WebSpectrometer2.0-main
+   Get-ChildItem ~\Downloads -Filter PlayerOne_Camera_SDK_Windows*.zip | ForEach-Object { Expand-Archive $_.FullName -DestinationPath bridge\sdk -Force }
+   Get-ChildItem bridge\sdk -Recurse -Filter PlayerOneCamera.dll | Select-Object -ExpandProperty FullName
+   ```
+
+   Ostatnie polecenie ma wypisać ścieżki do `PlayerOneCamera.dll`, w tym jedną z `x64`.
+
+**Codzienne uruchomienie**
+
+Podłącz kamerę, zamknij SharpCap i FireCapture, potem:
+
+```powershell
+cd ~\WebSpectrometer2.0-main
+$dll = (Get-ChildItem bridge\sdk -Recurse -Filter PlayerOneCamera.dll | Where-Object FullName -match 'x64' | Select-Object -First 1).FullName
+python bridge\poa_bridge.py --sdk "$dll"
+```
+
+Zostaw okno otwarte. Gdy pojawi się `Bridge listening on ws://127.0.0.1:8765`, otwórz aplikację w Chrome na tym samym komputerze i połącz się tak samo jak na Macu (punkty 2–4 na początku ściągi).
+
+| Komunikat | Co zrobić |
+| --- | --- |
+| `No runtimes are installed` | Jednorazowo: `py install default`. |
+| `argument --sdk: expected one argument` | `$dll` jest puste: SDK nie jest rozpakowane w `bridge\sdk` (punkt 4) albo w tym oknie nie wykonano linii `$dll = …`. |
+| `Player One SDK not found` | Brakuje `--sdk "$dll"`: na Windows mostek nie szuka SDK sam. |
+| `Errno 10048` | Port 8765 jest zajęty, zwykle przez mostek działający w innym oknie: po prostu połącz się w aplikacji. |
+| `no Player One camera found` / `no camera found` | Podłącz kamerę, zamknij programy, które jej używają, sprawdź, czy sterownik jest zainstalowany. |
+
+### Windows (in English)
+
+Type the commands in PowerShell. Git is not needed.
+
+**First setup (once)**
+
+1. Install 64-bit Python 3 from [python.org](https://www.python.org/downloads/windows/). Check it in a new PowerShell window: `python --version`. If it says `No runtimes are installed`, run `py install default`.
+2. From the [Player One website](https://player-one-astronomy.com/service/software/) install the **Camera Driver** and download the **Camera SDK** for Windows (`PlayerOne_Camera_SDK_Windows_V….zip`) to your Downloads folder. Both are needed: the driver alone is not enough.
+3. Download the program (the same command updates it later, `bridge\sdk` is kept):
+
+   ```powershell
+   cd ~
+   Invoke-WebRequest https://github.com/radoslawo81/WebSpectrometer2.0/archive/refs/heads/main.zip -OutFile ws.zip
+   Expand-Archive ws.zip -DestinationPath . -Force
+   ```
+
+4. Unpack the SDK into `bridge\sdk`:
+
+   ```powershell
+   cd ~\WebSpectrometer2.0-main
+   Get-ChildItem ~\Downloads -Filter PlayerOne_Camera_SDK_Windows*.zip | ForEach-Object { Expand-Archive $_.FullName -DestinationPath bridge\sdk -Force }
+   Get-ChildItem bridge\sdk -Recurse -Filter PlayerOneCamera.dll | Select-Object -ExpandProperty FullName
+   ```
+
+   The last command should print the paths of `PlayerOneCamera.dll`, one of them with `x64`.
+
+**Everyday start**
+
+Plug the camera in, close SharpCap and FireCapture, then:
+
+```powershell
+cd ~\WebSpectrometer2.0-main
+$dll = (Get-ChildItem bridge\sdk -Recurse -Filter PlayerOneCamera.dll | Where-Object FullName -match 'x64' | Select-Object -First 1).FullName
+python bridge\poa_bridge.py --sdk "$dll"
+```
+
+Keep the window open. When it prints `Bridge listening on ws://127.0.0.1:8765`, open the app in Chrome on the same computer and connect as on a Mac (steps 2–4 of the English macOS cheat sheet above).
+
+| Message | What to do |
+| --- | --- |
+| `No runtimes are installed` | Once: `py install default`. |
+| `argument --sdk: expected one argument` | `$dll` is empty: the SDK is not unpacked in `bridge\sdk` (step 4), or the `$dll = …` line was not run in this window. |
+| `Player One SDK not found` | `--sdk "$dll"` is missing: on Windows the bridge does not look for the SDK itself. |
+| `Errno 10048` | Port 8765 is taken, usually by a bridge running in another window: just connect from the app. |
+| `no Player One camera found` / `no camera found` | Plug the camera in, close programs using it, check that the driver is installed. |
 
 ---
 
@@ -66,10 +160,16 @@ It installs `libusb` with Homebrew and downloads the Player One Camera SDK for m
 `bridge/sdk/` (not committed). Only Python 3 from python.org or Homebrew is needed, no extra
 Python packages.
 
+## Setup on Windows (once)
+
+See [Windows (in English)](#windows-in-english) above: Python, the camera driver and the Camera SDK for
+Windows. The path of the x64 `PlayerOneCamera.dll` has to be passed with `--sdk`.
+
 ## Use
 
 1. Plug in the camera and close other programs that use it (FireCapture, SharpCap, …).
-2. Start the bridge and leave the Terminal window open:
+2. Start the bridge and leave the Terminal window open (macOS; on Windows use the command from
+   [Everyday start](#windows-in-english)):
 
    ```bash
    python3 bridge/poa_bridge.py
