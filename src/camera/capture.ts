@@ -13,6 +13,8 @@ export interface FrameResult {
   samples: Float64Array // Per-column luminance 0~255, length = image width
   clipped: Uint16Array // Web-only: per column, number of ROI pixels with a colour channel at 254–255 (saturated)
   roiImage: ImageData // ROI strip (for preview; cropped, no AGC applied)
+  // Web-only: the same strip in the camera's 16 bits (Player One); columns are in sensor order when flipped
+  raw16?: { pixels: Uint16Array; flipped: boolean }
   width: number
   height: number
 }
@@ -145,7 +147,8 @@ export class CameraCapture {
     }
     const k = 1 / (256 * rows)
     for (let x = 0; x < w; x++) samples[x] *= k
-    this.onFrame?.({ samples, clipped, roiImage: img, width: w, height: f.fullHeight })
+    const raw16 = { pixels: px.subarray(r0 * w, r1 * w), flipped: flip }
+    this.onFrame?.({ samples, clipped, roiImage: img, raw16, width: w, height: f.fullHeight })
   }
 
   async connect(deviceId: string | undefined, width: number, height: number, fps: number): Promise<{ width: number; height: number }> {

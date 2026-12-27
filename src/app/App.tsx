@@ -17,6 +17,7 @@ import { HdrWindow } from '../panels/HdrWindow'
 import { StackWindow } from '../panels/StackWindow'
 import { MosaicWindow } from '../panels/MosaicWindow'
 import { GratingWindow } from '../panels/GratingWindow'
+import { TiltWindow } from '../panels/TiltWindow'
 import { SensorsWindow } from '../panels/SensorsWindow'
 import { ReportWindow } from '../panels/ReportWindow'
 import { FiltersPanel } from '../panels/FiltersPanel'
@@ -155,6 +156,7 @@ export function App() {
       {settings.StackVisible && <StackWindow onClose={() => setSettings({ StackVisible: false })} />}
       {settings.MosaicVisible && <MosaicWindow onClose={() => setSettings({ MosaicVisible: false })} />}
       {settings.GratingVisible && <GratingWindow onClose={() => setSettings({ GratingVisible: false })} />}
+      {settings.TiltVisible && <TiltWindow onClose={() => setSettings({ TiltVisible: false })} />}
       {settings.SensorsVisible && <SensorsWindow onClose={() => setSettings({ SensorsVisible: false })} />}
       {settings.ReportVisible && <ReportWindow onClose={() => setSettings({ ReportVisible: false })} />}
       <CalibrationHint onCalibrate={() => applyTrimPreset(1000, 2000, 436, 546)} />

@@ -2,6 +2,10 @@
 
 All notable changes of WebSpectrometer2.0. Versions before 2.0.0 were published as the fork `radoslawo81/WebSpectrometer`.
 
+## 2.14.0 – 2026-12-27
+
+- **Line tilt** (*Tools → Line tilt*): live angle of the spectral lines from the vertical, for aligning the slit, grating and camera. Large reading with the direction, shift in pixels over the strip height and how much it widens the lines, the strongest line enlarged, the last minute as a graph, and the angle of every line used. Works on bright lines (lamps) and on dark ones (the Sun); with a Player One camera the full 16-bit data are used
+
 ## 2.13.0 – 2026-12-23
 
 - While the turntable is connected, the wavelength axis of the live spectrum follows it: grating equation, focal length and offset are those of the automatic scan. During a move single frames are shown, without averaging. Can be switched off in *Spectrum mosaic → Automatic scan*, which puts back the previous calibration
