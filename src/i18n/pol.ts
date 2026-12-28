@@ -468,6 +468,7 @@ export const POL_EXTRA: Record<string, string> = {
   Cr_NoLamp: "Nie znalazłem linii rtęci, więc skala nie została sprawdzona. Do sprawdzenia użyj świetlówki.",
   Cr_NoCamera: "Skala nie została sprawdzona: kamera nie jest połączona.",
   Cr_Stopped: "Sprawdzanie przerwane.",
+  Cr_ErrMotor: "obraz stoi w miejscu, choć obrotnica zgłasza ruch. Sprawdź, czy ma włączony zasilacz 12 V i czy sprzęgło trzyma, a potem kliknij jeszcze raz.",
   Cr_CheckFailed: "Sprawdzenie na lampie się nie udało:",
   Tt_Label: "Obrotnica:",
   Tt_wifiTip: "Przez sieć domową, pod adresem z wyświetlacza obrotnicy",

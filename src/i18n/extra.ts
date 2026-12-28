@@ -478,6 +478,7 @@ export const EXTRA_KEYS: Record<LangCode, Record<string, string>> = {
     Cr_NoLamp: "No mercury lines were found, so the scale was not checked. For a check use a fluorescent lamp.",
     Cr_NoCamera: "The scale was not checked: the camera is not connected.",
     Cr_Stopped: "The check was stopped.",
+    Cr_ErrMotor: "the image stands still although the turntable reports a move. Check that its 12 V supply is on and that the coupling holds, then click again.",
     Cr_CheckFailed: "The check on the lamp failed:",
     Tt_Label: "Turntable:",
     Tt_wifiTip: "Over the home network, at the address shown on the turntable’s display",
