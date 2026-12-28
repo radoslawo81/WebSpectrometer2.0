@@ -16,6 +16,8 @@ export interface TurntableStatus {
   backlash: number
   theta: number // offset of its wavelength scale, degrees: changes when the turntable is calibrated
   outsideLimits: boolean
+  parked?: boolean // rests where the motor cannot jump at power-up, and its position is stored
+  parkPhase?: number // -1: not known until the turntable was switched off and on; undefined: older firmware
 }
 
 export type TurntableLink = 'wifi' | 'usb'

@@ -2,6 +2,11 @@
 
 All notable changes of WebSpectrometer2.0. Versions before 2.0.0 were published as the fork `radoslawo81/WebSpectrometer`.
 
+## 2.16.0 – 2026-12-28
+
+- **Park** button in the toolbar (shown once a turntable has been set up), for use before the turntable is switched off: the grating turns by up to 1.8° to a place from which the motor should not jump when the power comes back. The program says when the position is stored and the power can go off
+- Parking needs the ObrotnicaSolEx firmware with the command `PK`, and one power cycle after that firmware was loaded
+
 ## 2.15.1 – 2026-12-28
 
 - *Restore calibration* notices when the motor does not turn the grating (12 V supply off, loose coupling) and says so, instead of reporting that no mercury lines were found

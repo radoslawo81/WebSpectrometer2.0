@@ -7,6 +7,7 @@ import { useT } from '../i18n'
 import { saveDataFile, saveCanvasImage, saveTotalImage } from '../core/files'
 import { subscribeFrame } from '../app/engine'
 import { restoreCalibration } from '../app/calRestore'
+import { parkTurntable } from '../app/park'
 import { stopScan, useScan } from '../app/scanStore'
 import { useTurntable } from '../app/turntable'
 // 16×16 icons extracted verbatim from the VB.NET Form1.resx (Theremino Spectrometer)
@@ -160,14 +161,19 @@ export function TopBar({ spectrumCanvas }: { spectrumCanvas: () => HTMLCanvasEle
         {t('Tr_Toolbar')}
       </ToggleButton>
       {turntable.known && (
-        <ToggleButton
-          active={scan.checking}
-          disabled={scan.running}
-          title={t('Cr_Tip')}
-          onClick={() => (scan.checking ? stopScan() : void restoreCalibration())}
-        >
-          {t(scan.checking ? 'Cr_Busy' : 'Cr_Button')}
-        </ToggleButton>
+        <>
+          <ToggleButton
+            active={scan.checking && !scan.parking}
+            disabled={scan.running || scan.parking}
+            title={t('Cr_Tip')}
+            onClick={() => (scan.checking ? stopScan() : void restoreCalibration())}
+          >
+            {t(scan.checking && !scan.parking ? 'Cr_Busy' : 'Cr_Button')}
+          </ToggleButton>
+          <ToggleButton active={scan.parking} disabled={scan.running || scan.checking} title={t('Pk_Tip')} onClick={() => void parkTurntable()}>
+            {t(scan.parking ? 'Pk_Busy' : 'Pk_Button')}
+          </ToggleButton>
+        </>
       )}
       <div style={{ flex: 1 }} />
       <ToggleButton
