@@ -2,6 +2,10 @@
 
 All notable changes of WebSpectrometer2.0. Versions before 2.0.0 were published as the fork `radoslawo81/WebSpectrometer`.
 
+## 2.16.1 – 2026-12-28
+
+- Automatic scan: *Stop for* is now called **Collect for** (Polish: *Czas zbierania*), because it is the time in which camera frames are collected and averaged, not a pause or the exposure. Next to it the program shows about how many frames will be averaged at each position, from the exposure and the measured frame rate
+
 ## 2.16.0 – 2026-12-28
 
 - **Park** button in the toolbar (shown once a turntable has been set up), for use before the turntable is switched off: the grating turns by up to 1.8° to a place from which the motor should not jump when the power comes back. The program says when the position is stored and the power can go off

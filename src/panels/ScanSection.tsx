@@ -1,20 +1,59 @@
 // Automatic scan with the motorized grating (part of the spectrum mosaic window, web-only)
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ToggleButton } from '../components/ToggleButton'
 import { NumericBox } from '../components/NumericBox'
 import { useT } from '../i18n'
 import { useAppState } from '../app/store'
+import { subscribeRawFrame } from '../app/engine'
 import { useGrating } from '../app/gratingStore'
 import { calibrateScan, DEFAULT_SCAN, exposureMs, scanGeometry, setScanConfig, startScan, stopScan, useScan } from '../app/scanStore'
 import { configureTurntable, connectTurntable, disconnectTurntable, useTurntable } from '../app/turntable'
 import { setLiveAxis, useLiveAxis } from '../app/liveAxis'
-import { planScan, scanOverlap } from '../core/scan'
+import { expectedFrames, planScan, scanOverlap } from '../core/scan'
 
 const red = 'rgb(190,0,0)'
 const green = 'rgb(0,110,0)'
 const amber = 'rgb(170,100,0)'
 
 const duration = (s: number) => (s < 90 ? `${Math.round(s)} s` : `${Math.round(s / 60)} min`)
+
+// Time between camera frames, ms (null: not known yet). Measured, because short exposures are limited
+// by the camera's readout; starts again when the exposure changes, as old intervals no longer hold.
+function useFrameInterval(connected: boolean): number | null {
+  const [interval, setFrameInterval] = useState<number | null>(null)
+  useEffect(() => {
+    setFrameInterval(null)
+    if (!connected) return
+    let exp = exposureMs()
+    let last: number | null = null
+    let skip = 0
+    let recent: number[] = []
+    let shown: number | null = null
+    const show = (ms: number | null) => {
+      if (ms === shown || (ms !== null && shown !== null && Math.abs(ms / shown - 1) < 0.05)) return
+      shown = ms
+      setFrameInterval(ms)
+    }
+    show(exp)
+    return subscribeRawFrame(() => {
+      const now = performance.now()
+      const e = exposureMs()
+      if (e !== exp) {
+        exp = e
+        recent = []
+        skip = 2 // frames still taken with the old exposure
+        show(e)
+      }
+      if (last !== null && skip-- <= 0) {
+        recent = [...recent, now - last].slice(-9)
+        const median = [...recent].sort((a, b) => a - b)[recent.length >> 1]
+        if (recent.length >= 3) show(Math.max(median, e ?? 0))
+      }
+      last = now
+    })
+  }, [connected])
+  return interval
+}
 
 export function ScanSection({ frames, scanned }: { frames: number; scanned: boolean }) {
   const t = useT()
@@ -35,6 +74,8 @@ export function ScanSection({ frames, scanned }: { frames: number; scanned: bool
 
   const camera = runtime.connected && runtime.fileMode === null
   const exp = exposureMs()
+  const interval = useFrameInterval(camera)
+  const collected = camera && interval ? expectedFrames(dwell * 1000, interval, exp) : null
   const st = tt.status
   // Move + settling + polling, then the dwell (at least one full exposure, plus the one in progress)
   const perFrame =
@@ -112,25 +153,34 @@ export function ScanSection({ frames, scanned }: { frames: number; scanned: bool
           onChange={(v) => setScanConfig({ step: v })}
         />
         <span>nm</span>
-        <span style={{ marginLeft: 8 }} title={t('Sc_DwellTip')}>
-          {t('Sc_Dwell')}
+        <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', marginLeft: 8 }}>
+          <span title={t('Sc_DwellTip')}>
+            {t('Sc_Dwell')}
+          </span>
+          <NumericBox noWheel
+            value={dwell}
+            min={0.1}
+            max={600}
+            step={0.5}
+            decimals={1}
+            width={44}
+            defaultValue={DEFAULT_SCAN.dwell}
+            onChange={(v) => setScanConfig({ dwell: v })}
+          />
+          <span>s</span>
+          {collected !== null && (
+            <span style={small} title={t('Sc_CollectedTip')}>
+              {t('Sc_Collected').replace('{n}', String(collected))}
+            </span>
+          )}
         </span>
-        <NumericBox noWheel
-          value={dwell}
-          min={0.1}
-          max={600}
-          step={0.5}
-          decimals={1}
-          width={44}
-          defaultValue={DEFAULT_SCAN.dwell}
-          onChange={(v) => setScanConfig({ dwell: v })}
-        />
-        <span>s</span>
-        <span style={{ marginLeft: 8 }} title={t('Sc_FocalTip')}>
-          {t('Sc_Focal')}
+        <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', marginLeft: 8 }}>
+          <span title={t('Sc_FocalTip')}>
+            {t('Sc_Focal')}
+          </span>
+          <NumericBox noWheel value={scanGeometry().focal} min={10} max={2000} step={0.5} decimals={1} width={48} onChange={(v) => setScanConfig({ focal: v })} />
+          <span>mm</span>
         </span>
-        <NumericBox noWheel value={scanGeometry().focal} min={10} max={2000} step={0.5} decimals={1} width={48} onChange={(v) => setScanConfig({ focal: v })} />
-        <span>mm</span>
       </div>
 
       {plan.n === 0 ? (
