@@ -90,6 +90,11 @@ export function yellowPairOffset(t: MosaicTile): number | null {
   return best?.c ?? null
 }
 
+// Any narrow line at all (none: continuous source or dark)
+export function hasNarrowLine(t: MosaicTile): boolean {
+  return linePeaks(t).length > 0
+}
+
 // Mercury green line 546.07 nm: same, when the strongest narrow line of the frame is within `tol` of
 // the place expected from an offset already known
 export function greenLineOffset(t: MosaicTile, expected: number, tol: number): number | null {

@@ -2,6 +2,12 @@
 
 All notable changes of WebSpectrometer2.0. Versions before 2.0.0 were published as the fork `radoslawo81/WebSpectrometer`.
 
+## 2.15.1 – 2026-12-28
+
+- *Restore calibration* notices when the motor does not turn the grating (12 V supply off, loose coupling) and says so, instead of reporting that no mercury lines were found
+- *Restore calibration* finds the mercury lines with the scale off by up to about 38 nm (was 23 nm)
+- *Restore calibration* no longer reports a result and a failure together when the connection drops while the grating returns
+
 ## 2.15.0 – 2026-12-28
 
 - **Restore calibration** button in the toolbar (shown once a turntable has been set up): connects the turntable, puts back the calibration saved in it and lets the nm axis follow the grating. With a fluorescent lamp the scale is also checked on the mercury lines 546 and 577/579 nm; an error of 0.5 nm or more is corrected and saved in the turntable. The grating returns to where it was

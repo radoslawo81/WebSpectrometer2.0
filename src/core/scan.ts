@@ -22,6 +22,14 @@ function thetaOf(g: ScanGeometry, centre: number): number {
   return Math.asin(centre / (2 * (1e6 / g.lines) * Math.cos((g.deviation * RAD) / 2)))
 }
 
+// The grating slipped against the motor by a constant angle, found as `offset` nm at the turntable's
+// reading `at`. That angle is a different number of nm elsewhere: offset (real − reading) where the
+// real centre wavelength is `real`
+export function offsetElsewhere(g: ScanGeometry, at: number, offset: number, real: number): number {
+  const k = 2 * (1e6 / g.lines) * Math.cos((g.deviation * RAD) / 2)
+  return real - k * Math.sin(thetaOf(g, real) - (thetaOf(g, at + offset) - thetaOf(g, at)))
+}
+
 // Wavelength at sensor offset x (mm, positive towards longer wavelengths)
 function nmAt(g: ScanGeometry, theta: number, x: number): number {
   const h = (g.deviation * RAD) / 2
