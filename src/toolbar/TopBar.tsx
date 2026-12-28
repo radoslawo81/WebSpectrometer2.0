@@ -6,6 +6,9 @@ import { getState, setSettings, useAppState } from '../app/store'
 import { useT } from '../i18n'
 import { saveDataFile, saveCanvasImage, saveTotalImage } from '../core/files'
 import { subscribeFrame } from '../app/engine'
+import { restoreCalibration } from '../app/calRestore'
+import { stopScan, useScan } from '../app/scanStore'
+import { useTurntable } from '../app/turntable'
 // 16×16 icons extracted verbatim from the VB.NET Form1.resx (Theremino Spectrometer)
 import icoSaveSpectrum from './icons/saveSpectrum.png'
 import icoSaveTotal from './icons/saveTotal.png'
@@ -21,6 +24,8 @@ const Icon = ({ src }: { src: string }) => (
 export function TopBar({ spectrumCanvas }: { spectrumCanvas: () => HTMLCanvasElement | null }) {
   const { settings } = useAppState()
   const t = useT()
+  const turntable = useTurntable()
+  const scan = useScan()
 
   // Save data file state machine (§5)
   const [saveState, setSaveState] = useState<'idle' | 'waiting' | 'countdown'>('idle')
@@ -154,6 +159,16 @@ export function TopBar({ spectrumCanvas }: { spectrumCanvas: () => HTMLCanvasEle
       >
         {t('Tr_Toolbar')}
       </ToggleButton>
+      {turntable.known && (
+        <ToggleButton
+          active={scan.checking}
+          disabled={scan.running}
+          title={t('Cr_Tip')}
+          onClick={() => (scan.checking ? stopScan() : void restoreCalibration())}
+        >
+          {t(scan.checking ? 'Cr_Busy' : 'Cr_Button')}
+        </ToggleButton>
+      )}
       <div style={{ flex: 1 }} />
       <ToggleButton
         active={settings.ControlsVisible}

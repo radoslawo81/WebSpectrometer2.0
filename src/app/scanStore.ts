@@ -23,6 +23,7 @@ export interface ScanConfig {
 export interface ScanState {
   config: ScanConfig
   running: boolean
+  checking: boolean // the calibration button is using the grating and the camera (see calRestore.ts)
   phase: 'idle' | 'start' | 'move' | 'expose' | 'done' | 'stopped' | 'error'
   index: number // frames finished
   total: number
@@ -41,8 +42,8 @@ const REACH_NM = 0.3 // accepted distance from the commanded position (one motor
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
-class ScanError extends Error {}
-class Stopped extends Error {}
+export class ScanError extends Error {}
+export class Stopped extends Error {}
 
 function load(): ScanConfig {
   try {
@@ -60,6 +61,7 @@ function load(): ScanConfig {
 let state: ScanState = {
   config: load(),
   running: false,
+  checking: false,
   phase: 'idle',
   index: 0,
   total: 0,
@@ -97,7 +99,7 @@ export function subscribeScan(l: () => void): () => void {
 }
 
 // Offset of the turntable's scale (nm) found on lamp lines: valid until the turntable is calibrated again
-function offsetFor(s: TurntableStatus): number {
+export function offsetFor(s: TurntableStatus): number {
   const o = state.config.offset
   return o && Math.abs(o.theta - s.theta) < 0.001 ? o.nm : 0
 }
@@ -167,7 +169,7 @@ export function exposureMs(): number | null {
   return us !== undefined ? us / 1000 : null
 }
 
-function checkCamera(): void {
+export function checkCamera(): void {
   const { runtime, settings } = getState()
   if (!runtime.connected || runtime.fileMode !== null || settings.SensorType !== 'WebCam') throw new ScanError('Sc_ErrCamera')
 }
@@ -177,8 +179,15 @@ function checkStop(): void {
 }
 
 // Move and wait until the motor rests; `exact`: the position must be the commanded one
-async function moveTo(nm: number, exact: boolean): Promise<TurntableStatus> {
-  let s = await turntableCommand(`L ${nm.toFixed(3)}`)
+export async function moveTo(nm: number, exact: boolean): Promise<TurntableStatus> {
+  const s = await moveBy(`L ${nm.toFixed(3)}`)
+  if (exact && Math.abs(s.nm - nm) > REACH_NM) throw new ScanError('Sc_ErrReach')
+  return s
+}
+
+// Send a command for an absolute move and wait until the motor rests
+export async function moveBy(cmd: string): Promise<TurntableStatus> {
+  let s = await turntableCommand(cmd)
   if (!s.enabled) throw new ScanError('Sc_ErrDisabled')
   if (s.outsideLimits) throw new ScanError('Sc_ErrLimits')
   const travel = Math.abs(s.target - s.angle) + 2 * s.backlash
@@ -189,11 +198,10 @@ async function moveTo(nm: number, exact: boolean): Promise<TurntableStatus> {
     await sleep(200)
     s = await turntableCommand('?')
   }
-  if (exact && Math.abs(s.nm - nm) > REACH_NM) throw new ScanError('Sc_ErrReach')
   return s
 }
 
-function expose(dwellMs: number): Promise<DwellCollector> {
+export function expose(dwellMs: number): Promise<DwellCollector> {
   return new Promise((resolve, reject) => {
     const col = new DwellCollector(performance.now() + SETTLE_MS, dwellMs)
     let lastFrame = performance.now()
@@ -221,7 +229,7 @@ function expose(dwellMs: number): Promise<DwellCollector> {
 }
 
 export async function startScan(): Promise<void> {
-  if (state.running) return
+  if (state.running || state.checking) return
   const { from, to, step, dwell } = state.config
   const geo = scanGeometry()
   const centres = planScan(geo, from, to, step)
@@ -269,5 +277,13 @@ export async function startScan(): Promise<void> {
 }
 
 export function stopScan(): void {
-  if (state.running) stopRequested = true
+  if (state.running || state.checking) stopRequested = true
+}
+
+// Reserve the grating for the calibration button; false when a scan is using it
+export function setChecking(checking: boolean): boolean {
+  if (state.running || (checking && state.checking)) return false
+  if (checking) stopRequested = false
+  set({ checking })
+  return true
 }

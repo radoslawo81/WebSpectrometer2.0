@@ -10,6 +10,8 @@ import { tileCentre, tileWidth, type MosaicTile } from './mosaic'
 const LAMP_LINES = [404.656, 435.833, 491.607, 546.074, 576.96, 579.066, 690.752, 696.543, 706.722]
 // Recorded together or not at all
 const PAIR = [576.96, 579.066]
+const PAIR_TOL = 0.035 // nm; neon has pairs only 0.04 nm away from this distance
+const GREEN = 546.074
 
 export interface ScanFit {
   k: number // real / assumed dispersion
@@ -68,6 +70,33 @@ function linePeaks(t: MosaicTile): Peak[] {
   // Weak lines next to a strong one are not needed
   const max = Math.max(0, ...out.map((p) => p.height))
   return out.filter((p) => p.height > 0.2 * max)
+}
+
+// Mercury pair 576.96 / 579.07 nm in one frame: offset (real − assumed wavelength), or null. Only two
+// lines at just this distance and of similar height count, both among the strongest of the frame
+export function yellowPairOffset(t: MosaicTile): number | null {
+  const peaks = linePeaks(t)
+    .sort((a, b) => b.height - a.height)
+    .slice(0, 4)
+  const dist = PAIR[1] - PAIR[0]
+  let best: { c: number; err: number } | null = null
+  for (const a of peaks)
+    for (const b of peaks) {
+      const err = Math.abs(b.nm - a.nm - dist)
+      const ratio = a.height / b.height
+      if (err > PAIR_TOL || ratio < 0.5 || ratio > 2) continue
+      if (!best || err < best.err) best = { c: (PAIR[0] - a.nm + PAIR[1] - b.nm) / 2, err }
+    }
+  return best?.c ?? null
+}
+
+// Mercury green line 546.07 nm: same, when the strongest narrow line of the frame is within `tol` of
+// the place expected from an offset already known
+export function greenLineOffset(t: MosaicTile, expected: number, tol: number): number | null {
+  const peaks = linePeaks(t)
+  if (!peaks.length) return null
+  const c = GREEN - peaks.reduce((a, b) => (b.height > a.height ? b : a)).nm
+  return Math.abs(c - expected) <= tol ? c : null
 }
 
 interface Match {

@@ -26,6 +26,7 @@ export interface TurntableState {
   phase: 'off' | 'connecting' | 'on'
   status: TurntableStatus | null
   error: string | null // i18n key or message of the device
+  known: boolean // a turntable was set up in this browser: its button is shown in the toolbar
 }
 
 const STORAGE_KEY = 'webspectrometer.turntable'
@@ -166,11 +167,13 @@ class SerialTransport implements Transport {
 
 // ---------------------------------------------------------------------------------------------
 
-function load(): Pick<TurntableState, 'link' | 'host'> {
-  const def = { link: 'wifi' as TurntableLink, host: 'obrotnica.local' }
+function load(): Pick<TurntableState, 'link' | 'host' | 'known'> {
+  const def = { link: 'wifi' as TurntableLink, host: 'obrotnica.local', known: false }
   try {
-    const s = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Partial<TurntableState>
-    return { link: s.link === 'usb' ? 'usb' : 'wifi', host: typeof s.host === 'string' && s.host ? s.host : def.host }
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (!raw) return def
+    const s = JSON.parse(raw) as Partial<TurntableState>
+    return { known: true, link: s.link === 'usb' ? 'usb' : 'wifi', host: typeof s.host === 'string' && s.host ? s.host : def.host }
   } catch {
     return def
   }
@@ -209,6 +212,10 @@ export function getTurntable(): TurntableState {
 export function configureTurntable(patch: Partial<Pick<TurntableState, 'link' | 'host'>>): void {
   if (patch.host !== undefined) patch = { ...patch, host: patch.host.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '') }
   set(patch)
+  save()
+}
+
+function save(): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ link: state.link, host: state.host }))
   } catch {
@@ -262,7 +269,8 @@ export async function connectTurntable(): Promise<void> {
       set({ status: await exchange(tr, '?', PROMPT_TIMEOUT) })
     }
     transport = tr
-    set({ phase: 'on' })
+    set({ phase: 'on', known: true })
+    save()
   } catch (e) {
     await tr?.close()
     set({ phase: 'off', status: null, error: e instanceof Error ? e.message : String(e) })

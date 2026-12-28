@@ -2,6 +2,11 @@
 
 All notable changes of WebSpectrometer2.0. Versions before 2.0.0 were published as the fork `radoslawo81/WebSpectrometer`.
 
+## 2.15.0 – 2026-12-28
+
+- **Restore calibration** button in the toolbar (shown once a turntable has been set up): connects the turntable, puts back the calibration saved in it and lets the nm axis follow the grating. With a fluorescent lamp the scale is also checked on the mercury lines 546 and 577/579 nm; an error of 0.5 nm or more is corrected and saved in the turntable. The grating returns to where it was
+- The saved calibration needs the ObrotnicaSolEx firmware with the commands `KS` (save) and `KR` (restore); with older firmware the button does everything else
+
 ## 2.14.1 – 2026-12-27
 
 - *File → Load calibration* now says what happened: calibration loaded (with the file name and the wavelength range), or wrong file, with the calibration left unchanged. It also says when the scale on the screen will not follow it (spectrum opened from a file, turntable connected)

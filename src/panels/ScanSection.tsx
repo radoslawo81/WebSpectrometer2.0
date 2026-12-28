@@ -70,7 +70,7 @@ export function ScanSection({ frames, scanned }: { frames: number; scanned: bool
           />
         )}
         {tt.phase === 'on' ? (
-          <ToggleButton active disabled={scan.running} onClick={() => void disconnectTurntable()}>
+          <ToggleButton active disabled={scan.running || scan.checking} onClick={() => void disconnectTurntable()}>
             {t('Tt_Disconnect')}
           </ToggleButton>
         ) : (
@@ -86,7 +86,7 @@ export function ScanSection({ frames, scanned }: { frames: number; scanned: bool
       </div>
       {tt.phase === 'connecting' && <div style={{ ...small, color: amber }}>{t(tt.link === 'wifi' ? 'Tt_WaitWifi' : 'Tt_WaitUsb')}</div>}
       <label style={{ display: 'flex', gap: 4, alignItems: 'center' }} title={t('Tt_FollowTip')}>
-        <input type="checkbox" checked={liveAxis.on} disabled={scan.running} onChange={(e) => setLiveAxis(e.target.checked)} />
+        <input type="checkbox" checked={liveAxis.on} disabled={scan.running || scan.checking} onChange={(e) => setLiveAxis(e.target.checked)} />
         {t('Tt_Follow')}
       </label>
       {liveAxis.lost && <div style={{ ...small, color: red }}>{t('Tt_FollowLost')}</div>}
@@ -154,7 +154,7 @@ export function ScanSection({ frames, scanned }: { frames: number; scanned: bool
             {t('Sc_Stop')}
           </ToggleButton>
         ) : (
-          <ToggleButton onClick={start} disabled={tt.phase !== 'on' || !camera || plan.n === 0} style={{ minWidth: 110, fontWeight: 600 }}>
+          <ToggleButton onClick={start} disabled={tt.phase !== 'on' || !camera || plan.n === 0 || scan.checking} style={{ minWidth: 110, fontWeight: 600 }}>
             {t('Sc_Start')}
           </ToggleButton>
         )}
