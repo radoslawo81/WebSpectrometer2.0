@@ -24,6 +24,7 @@ export interface ScanState {
   config: ScanConfig
   running: boolean
   checking: boolean // the calibration button is using the grating and the camera (see calRestore.ts)
+  parking: boolean // `checking` is for parking, not for the calibration (see park.ts)
   phase: 'idle' | 'start' | 'move' | 'expose' | 'done' | 'stopped' | 'error'
   index: number // frames finished
   total: number
@@ -62,6 +63,7 @@ let state: ScanState = {
   config: load(),
   running: false,
   checking: false,
+  parking: false,
   phase: 'idle',
   index: 0,
   total: 0,
@@ -280,10 +282,10 @@ export function stopScan(): void {
   if (state.running || state.checking) stopRequested = true
 }
 
-// Reserve the grating for the calibration button; false when a scan is using it
-export function setChecking(checking: boolean): boolean {
+// Reserve the grating for the calibration or the parking button; false when a scan is using it
+export function setChecking(checking: boolean, parking = false): boolean {
   if (state.running || (checking && state.checking)) return false
   if (checking) stopRequested = false
-  set({ checking })
+  set({ checking, parking: checking && parking })
   return true
 }
