@@ -102,6 +102,13 @@ function follow(): void {
   markCalibrated()
 }
 
+// Set the axis again from the turntable, also when another calibration was loaded in the meantime
+export function renewLiveAxis(): void {
+  setLiveAxis(true)
+  key = ''
+  follow()
+}
+
 export function setLiveAxis(on: boolean): void {
   if (on === state.on) return
   stored.on = on
