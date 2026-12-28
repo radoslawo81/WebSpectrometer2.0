@@ -107,6 +107,13 @@ export function scanTile(g: ScanGeometry, cols: ArrayLike<number>, centre: numbe
 const LATENCY_MS = 150
 const DROP_UNKNOWN = 2
 
+// About how many frames DwellCollector will average: `interval` between frames and `exposureMs` in ms.
+// The mean over all moments at which the grating may come to rest between two frames
+export function expectedFrames(dwellMs: number, interval: number, exposureMs: number | null): number {
+  const lost = exposureMs !== null ? exposureMs + LATENCY_MS : DROP_UNKNOWN * interval
+  return Math.max(1, Math.round((dwellMs - lost) / interval + 1))
+}
+
 export class DwellCollector {
   frames = 0
   clipped = false
