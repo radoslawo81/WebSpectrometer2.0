@@ -1,12 +1,19 @@
-// State for the Transmission window (web-only): dark and 100 % snapshots (memory only — they are
-// only valid for the current lamp/exposure), saved transmittance curves (localStorage).
+// State for the Transmission window (web-only): dark and 100 % (lamp without filter) spectra and saved
+// transmittance curves. All are kept in localStorage; the 100 % spectrum is only valid for the same
+// lamp, exposure and geometry, so its time is shown and a changed set-up is reported.
 import { useSyncExternalStore } from 'react'
-import { computeTransmission, weightCurve, type Snapshot, type TransCurve } from '../core/transmission'
+import { computeTransmission, transmissionOnAxis, weightCurve, type Snapshot, type TransCurve } from '../core/transmission'
 import { responseAt } from '../core/responseCal'
 import { getLightResponse } from './lightStore'
-import { pipeline } from './engine'
+import { pipeline, subscribeFrame } from './engine'
+import { getState, setSettings } from './store'
 
 const SAVED_KEY = 'webspectrometer.transmissionCurves'
+const BLANK_KEY = 'webspectrometer.transBlank'
+const DARK_KEY = 'webspectrometer.transDark'
+// The 100 % and dark spectra are the mean of the frames of COLLECT_MS, but at least COLLECT_FRAMES
+const COLLECT_MS = 2000
+const COLLECT_FRAMES = 5
 export const CURVE_COLORS = ['#d62728', '#1f77b4', '#2ca02c', '#9467bd', '#ff7f0e', '#8c564b']
 const MAX_SAVED = 6
 
@@ -20,10 +27,40 @@ export interface SavedCurve {
   time: number
 }
 
+export interface StoredSnapshot extends Snapshot {
+  time: number
+  frames: number // averaged camera frames (1 = spectrum from a file)
+  background: boolean // the Background filter was on
+}
+
 interface TransState {
-  dark: Snapshot | null
-  blank: Snapshot | null
+  dark: StoredSnapshot | null
+  blank: StoredSnapshot | null
+  collecting: { kind: 'dark' | 'blank'; frames: number } | null
   saved: SavedCurve[]
+}
+
+function loadSnapshot(key: string): StoredSnapshot | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(key) ?? 'null') as StoredSnapshot | null
+    return s && Array.isArray(s.values) && s.values.length > 1 ? s : null
+  } catch {
+    return null
+  }
+}
+
+function persistSnapshot(key: string, s: StoredSnapshot | null) {
+  try {
+    if (s) localStorage.setItem(key, JSON.stringify({ ...s, values: s.values.map((v) => Math.round(v * 10) / 10) }))
+    else localStorage.removeItem(key)
+  } catch {
+    // Storage full or blocked: valid until the page is closed. Do not leave an older one behind.
+    try {
+      localStorage.removeItem(key)
+    } catch {
+      // ignore
+    }
+  }
 }
 
 function loadSaved(): SavedCurve[] {
@@ -56,7 +93,7 @@ function persist(saved: SavedCurve[]) {
   }
 }
 
-let state: TransState = { dark: null, blank: null, saved: loadSaved() }
+let state: TransState = { dark: loadSnapshot(DARK_KEY), blank: loadSnapshot(BLANK_KEY), collecting: null, saved: loadSaved() }
 const listeners = new Set<() => void>()
 function set(patch: Partial<TransState>) {
   state = { ...state, ...patch }
@@ -67,14 +104,13 @@ export function getTransState(): TransState {
   return state
 }
 
+export function subscribeTrans(l: () => void): () => void {
+  listeners.add(l)
+  return () => listeners.delete(l)
+}
+
 export function useTrans(): TransState {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l)
-      return () => listeners.delete(l)
-    },
-    () => state,
-  )
+  return useSyncExternalStore(subscribeTrans, () => state)
 }
 
 function snap(): Snapshot {
@@ -82,14 +118,93 @@ function snap(): Snapshot {
   return { nmMin: pipeline.nmMin, nmMax: pipeline.nmMax, values: Array.from(pipeline.uncorrected) }
 }
 
+function store(kind: 'dark' | 'blank', s: StoredSnapshot | null) {
+  persistSnapshot(kind === 'dark' ? DARK_KEY : BLANK_KEY, s)
+  set(kind === 'dark' ? { dark: s, collecting: null } : { blank: s, collecting: null })
+  // A new 100 % spectrum: show the result at once (a flat line at 100 % until a filter is put in)
+  if (kind === 'blank') setSettings({ TransOnGraph: s !== null })
+}
+
+let stopCollecting: (() => void) | null = null
+
+export function cancelCollect(): void {
+  stopCollecting?.()
+  stopCollecting = null
+  if (state.collecting) set({ collecting: null })
+}
+
+// Average the live spectrum into the dark or 100 % spectrum; a spectrum from a file is taken as it is
+function collect(kind: 'dark' | 'blank'): void {
+  cancelCollect()
+  const meta = () => ({ time: Date.now(), background: pipeline.background !== null })
+  if (!getState().runtime.connected) {
+    store(kind, { ...snap(), ...meta(), frames: 1 })
+    return
+  }
+  // Running average of the Filters panel: start again, it may still hold light from before the click
+  pipeline.averageCounter = 0
+  let first = snap()
+  let sum = new Float64Array(first.values.length)
+  let frames = 0
+  let start = performance.now()
+  set({ collecting: { kind, frames: 0 } })
+  stopCollecting = subscribeFrame(() => {
+    if (!getState().runtime.connected) {
+      cancelCollect() // camera gone, or a file was opened
+      return
+    }
+    const v = pipeline.uncorrected
+    if (v.length !== sum.length || pipeline.nmMin !== first.nmMin || pipeline.nmMax !== first.nmMax) {
+      // Wavelength axis changed (grating moved, new calibration): start again
+      first = snap()
+      sum = new Float64Array(v.length)
+      frames = 0
+      start = performance.now()
+    }
+    for (let i = 0; i < v.length; i++) sum[i] += v[i]
+    frames++
+    if (frames >= COLLECT_FRAMES && performance.now() - start >= COLLECT_MS) {
+      stopCollecting?.()
+      stopCollecting = null
+      store(kind, { nmMin: first.nmMin, nmMax: first.nmMax, values: Array.from(sum, (x) => x / frames), ...meta(), frames })
+    } else {
+      set({ collecting: { kind, frames } })
+    }
+  })
+}
+
 export function saveDark(): void {
-  set({ dark: snap() })
+  collect('dark')
 }
 export function clearDark(): void {
-  set({ dark: null })
+  cancelCollect()
+  store('dark', null)
 }
 export function saveBlank(): void {
-  set({ blank: snap() })
+  collect('blank')
+}
+export function clearBlank(): void {
+  cancelCollect()
+  store('blank', null)
+}
+
+// Something that makes the stored 100 % spectrum doubtful for the spectrum shown now (i18n key)
+export function blankProblem(): string | null {
+  const { blank, dark } = state
+  if (!blank) return null
+  const span = pipeline.nmMax - pipeline.nmMin
+  const off = Math.max(Math.abs(pipeline.nmMin - blank.nmMin), Math.abs(pipeline.nmMax - blank.nmMax))
+  // Spectra from files may cover different ranges; their common part is compared
+  if (getState().runtime.fileMode === null && span > 0 && off > 0.01 * span) return 'Tr_WarnAxis'
+  const bg = pipeline.background !== null
+  if (bg !== blank.background || (dark && dark.background !== blank.background)) return 'Tr_WarnBackground'
+  return null
+}
+
+// Transmittance on the samples of the spectrum shown now, for the main graph (null = mode off)
+export function graphTransmission(): Float64Array | string | null {
+  if (!state.blank || !getState().settings.TransOnGraph) return null
+  return transmissionOnAxis({ nmMin: pipeline.nmMin, nmMax: pipeline.nmMax, values: pipeline.uncorrected as unknown as number[] }, state.blank, state.dark)
 }
 
 // Live transmittance of the spectrum shown now against the 100 % snapshot

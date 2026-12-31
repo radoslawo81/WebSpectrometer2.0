@@ -4,6 +4,7 @@ import { useT } from '../i18n'
 import { NumericBox } from '../components/NumericBox'
 import { ToggleButton } from '../components/ToggleButton'
 import { useLight } from '../app/lightStore'
+import { useTrans } from '../app/transStore'
 import type { SpectrumMeasure } from './SpectrumView'
 
 // Peak area format tiers (§9)
@@ -17,12 +18,15 @@ function formatPeakArea(v: number): string {
 export function StatusBar({ measure }: { measure: SpectrumMeasure | null }) {
   const { settings, runtime } = useAppState()
   const { response } = useLight()
+  const { blank } = useTrans()
   const t = useT()
 
   // While a calibration point is being adjusted: this area shows the orange-background TRIM message instead (§12.2)
   const measureText = runtime.trimInfo
     ? runtime.trimInfo
-    : measure
+    : measure?.mode === 'transmission'
+      ? `T ${Number.isFinite(measure.value) ? `${measure.value.toFixed(1)} %` : '—'} @ ${measure.nm.toFixed(1)} nm`
+      : measure
       ? `${measure.mode === 'value' ? t('St_Value') : t('St_Max')} ${Math.round(measure.value)} @ ${measure.nm.toFixed(1)} nm   ${t('St_PeakArea')} ${formatPeakArea(measure.peakArea)}`
       : ''
 
@@ -62,6 +66,14 @@ export function StatusBar({ measure }: { measure: SpectrumMeasure | null }) {
         style={response ? undefined : { opacity: 0.5 }}
       >
         {t('btn_Corrected')}
+      </ToggleButton>
+      <ToggleButton
+        active={settings.TransOnGraph && !!blank}
+        title={t(blank ? 'Tr_GraphTip' : 'Tr_GraphTipNone')}
+        onClick={() => setSettings(blank ? { TransOnGraph: !settings.TransOnGraph } : { TransVisible: true })}
+        style={blank ? undefined : { opacity: 0.5 }}
+      >
+        {t('Tr_GraphButton')}
       </ToggleButton>
       <ToggleButton active={settings.Colors} onClick={() => setSettings({ Colors: !settings.Colors })}>
         {t('btn_Colors')}

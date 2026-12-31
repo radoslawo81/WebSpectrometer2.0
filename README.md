@@ -51,7 +51,7 @@ No installation: open it in a Chromium-based browser (Chrome, Edge, Opera, Brave
 **Sensor firmware**: ready sketch for the LILYGO T-Display-S3 with on-screen readout, for the AS7331 and/or the AS7265x on either I2C connector: [firmware/tdisplay-s3-sensors](firmware/tdisplay-s3-sensors/)
 
 **Samples**
-- **Transmission** of glasses, filters and windows: τv, sunglass category, UV / HEV / IR blocking, colour rendering through the lens
+- **Transmission** of glasses, filters and windows: a lamp without the filter is stored as 100 %, then the main graph shows only the filter's curve in %, live; τv, sunglass category, UV / HEV / IR blocking, colour rendering through the lens
 - **Absorbance** (cuvette): A(λ), λmax, concentration from Beer–Lambert or a calibration line
 
 **Data**

@@ -9,6 +9,7 @@ import { valueToY, yToValue } from '../core/logScale'
 import { detectPeaks } from '../core/peaks'
 import { measureFwhm } from '../core/fwhm'
 import { getCompareReference } from '../app/compareStore'
+import { getTransState, graphTransmission, subscribeTrans } from '../app/transStore'
 import { linesOf } from '../core/lines'
 import { identifyPeaks, secondOrderStart } from '../core/lineIdent'
 import { ghostLabel, ghostOrders, GHOST_COLOR, parseSets, SET_COLORS } from '../panels/LinesWindow'
@@ -57,7 +58,7 @@ function showTrimmingData(calib: { bins: number[]; nms: number[] }, i: number): 
 }
 
 export interface SpectrumMeasure {
-  mode: 'value' | 'max'
+  mode: 'value' | 'max' | 'transmission' // transmission: value in %, NaN = not measurable
   value: number
   nm: number
   peakArea: number
@@ -69,6 +70,7 @@ interface Props {
 
 const DEST_LEFT = 37 // vertical-axis scale text area
 const TOP_BAND = 15 // horizontal-axis scale numbers + calibration label band
+const TRANS_MAX = 110 // web-only: top of the vertical axis in filter mode, %
 const BANDS_H = 16 // web-only: height of the UV/visible/IR band bar under the plot
 
 export const SpectrumView = forwardRef<HTMLCanvasElement | null, Props>(function SpectrumView({ onMeasure }, ref) {
@@ -114,12 +116,14 @@ export const SpectrumView = forwardRef<HTMLCanvasElement | null, Props>(function
     const unsubUv = subscribeUv(() => {
       if (settingsRef.current.SensorOverlay) redraw()
     })
+    const unsubTrans = subscribeTrans(redraw)
     const obs = new ResizeObserver(redraw)
     if (canvasRef.current?.parentElement) obs.observe(canvasRef.current.parentElement)
     redraw()
     return () => {
       unsub()
       unsubUv()
+      unsubTrans()
       obs.disconnect()
       cancelAnimationFrame(raf)
     }
@@ -171,10 +175,27 @@ export const SpectrumView = forwardRef<HTMLCanvasElement | null, Props>(function
     const nmEnd = nmAt(win.start + win.length - 1)
     const nmCoeff = nmEnd > nmStart ? destW / (nmEnd - nmStart) : 1 // pixels per nm (SetNmCoeff)
     const nmToX = (nm: number) => DEST_LEFT + (nm - nmStart) * nmCoeff
-    const maxV = win.maxVisibleValue
-    const vToY = (v: number) => valueToY(v, maxV, destH, s.LogScale)
+    // Filter mode (web-only): the graph shows the transmittance against the stored 100 % spectrum,
+    // on a fixed linear axis 0–110 %. Tools that need the spectrum itself are not drawn then.
+    const trans = graphTransmission()
+    const filterMode = trans !== null
+    if (filterMode) {
+      for (let i = 0; i < win.length; i++) win.values[i] = typeof trans === 'string' ? NaN : trans[win.start + i] * 100
+    }
+    const maxV = filterMode ? TRANS_MAX : win.maxVisibleValue
+    const logK = filterMode ? 0 : s.LogScale
+    const vToY = (v: number) => valueToY(filterMode ? Math.min(v, maxV) : v, maxV, destH, logK)
+    // Stretches of the curve without gaps (only the transmittance has gaps)
+    const runs: { a: number; b: number }[] = []
+    if (filterMode) {
+      for (let i = 0; i < win.length; i++) {
+        if (!Number.isFinite(win.values[i])) continue
+        if (runs.length && runs[runs.length - 1].b === i - 1) runs[runs.length - 1].b = i
+        else runs.push({ a: i, b: i })
+      }
+    } else runs.push({ a: 0, b: win.length - 1 })
 
-    drawGrid(ctx, W, H, nmStart, nmEnd, nmCoeff, nmToX, maxV, destH, s.LogScale)
+    drawGrid(ctx, W, H, nmStart, nmEnd, nmCoeff, nmToX, maxV, destH, logK, filterMode)
 
     // Curve and coloring (§8.4)
     const idxToX = (i: number) => nmToX(nmAt(win.start + i))
@@ -200,12 +221,14 @@ export const SpectrumView = forwardRef<HTMLCanvasElement | null, Props>(function
       // Use the area under the curve as the clipping path
       ctx.save()
       ctx.beginPath()
-      ctx.moveTo(idxToX(0), destH)
-      for (let i = 0; i < win.length; i++) {
-        ctx.lineTo(idxToX(i), vToY(win.values[i]))
+      for (const r of runs) {
+        ctx.moveTo(idxToX(r.a), destH)
+        for (let i = r.a; i <= r.b; i++) {
+          ctx.lineTo(idxToX(i), vToY(win.values[i]))
+        }
+        ctx.lineTo(idxToX(r.b), destH)
+        ctx.closePath()
       }
-      ctx.lineTo(idxToX(win.length - 1), destH)
-      ctx.closePath()
       ctx.clip()
       ctx.imageSmoothingEnabled = false
       ctx.drawImage(rb.canvas, DEST_LEFT, 0, destW, destH)
@@ -216,13 +239,17 @@ export const SpectrumView = forwardRef<HTMLCanvasElement | null, Props>(function
     ctx.strokeStyle = '#0f2a5c'
     ctx.lineWidth = 1
     ctx.beginPath()
-    for (let i = 0; i < win.length; i++) {
-      const x = idxToX(i)
-      const y = vToY(win.values[i])
-      if (i === 0) ctx.moveTo(x, y)
-      else ctx.lineTo(x, y)
+    for (const r of runs) {
+      for (let i = r.a; i <= r.b; i++) {
+        const x = idxToX(i)
+        const y = vToY(win.values[i])
+        if (i === r.a) ctx.moveTo(x, y)
+        else ctx.lineTo(x, y)
+      }
     }
     ctx.stroke()
+
+    if (filterMode) drawFilterMarks(trans)
 
     // If adjacent data points are >2px apart: draw a small 3x3 box at each point
     if (destW / win.length > 2) {
@@ -235,7 +262,7 @@ export const SpectrumView = forwardRef<HTMLCanvasElement | null, Props>(function
     // Peak/dip labels (§8.5), following MarkPeak
     viewRef.current = { nmStart, nmCoeff }
     peakLabelsRef.current = []
-    if (s.Peaks || s.Dips) {
+    if (!filterMode && (s.Peaks || s.Dips)) {
       // delta is computed against the FULL image width (MarkAllPeaks: (20·SrcDX)\DestW)
       const peaks = detectPeaks(win.values, maxV, W, s.Peaks, s.Dips)
       ctx.font = '12px Arial'
@@ -276,7 +303,7 @@ export const SpectrumView = forwardRef<HTMLCanvasElement | null, Props>(function
 
     // Compare reference overlay (web-only): saved reference drawn as a dashed grey line,
     // resampled onto the current wavelength axis; clipped at the top of the graph
-    const cmpRef = s.CompareOverlay ? getCompareReference() : null
+    const cmpRef = s.CompareOverlay && !filterMode ? getCompareReference() : null
     if (cmpRef && cmpRef.nmMax > cmpRef.nmMin && win.length > 1) {
       const rn = cmpRef.values.length
       const refAt = (nm: number) => {
@@ -310,7 +337,7 @@ export const SpectrumView = forwardRef<HTMLCanvasElement | null, Props>(function
 
     // Live sensor overlay (web-only): AS7331 UV bands and AS7265x channels as translucent bars over
     // their pass bands, heights = spectral density × one scale factor (fit to the camera or to the maximum)
-    if (s.SensorOverlay) {
+    if (s.SensorOverlay && !filterMode) {
       const bars = [...uvBarsOf(recentUv(5000)), ...triadBarsOf(recentTriad(5000))].filter((b) => b.hi > nmStart && b.lo < nmEnd)
       if (bars.length) {
         const dens = bars.map(barDensity)
@@ -381,7 +408,7 @@ export const SpectrumView = forwardRef<HTMLCanvasElement | null, Props>(function
 
     // Response correction (web-only): grey out wavelengths outside the calibration's valid range,
     // where the corrected spectrum is set to 0
-    const resp = s.ResponseCorrected ? activeResponse() : null
+    const resp = s.ResponseCorrected && !filterMode ? activeResponse() : null
     if (resp) {
       const shade = (a: number, b: number) => {
         const xa = Math.max(DEST_LEFT, nmToX(a))
@@ -397,7 +424,7 @@ export const SpectrumView = forwardRef<HTMLCanvasElement | null, Props>(function
 
     // FWHM (web-only): measured on the raw samples, drawn as a bar at half maximum.
     // Under Log scale the bar follows the log-drawn curve (vToY); the width itself is unaffected.
-    if (s.Fwhm && win.length > 4) {
+    if (s.Fwhm && !filterMode && win.length > 4) {
       const nmPerSample = (nmMax - nmMin) / n
       const minProminence = 0.05 * win.maxPeakValue // ignore noise bumps
       const peaks = detectPeaks(win.values, maxV, W, true, false)
@@ -496,7 +523,7 @@ export const SpectrumView = forwardRef<HTMLCanvasElement | null, Props>(function
     // Peak identification and higher-order ghosts (web-only). Ghost labels are drawn whenever the
     // 2nd/3rd-order checks are on, line labels only with "Label identified peaks".
     const gOrders = ghostOrders(s)
-    if (s.LinesIdentify || gOrders.length) {
+    if (!filterMode && (s.LinesIdentify || gOrders.length)) {
       const sets = parseSets(s.LinesSets)
       const lo = nmAt(win.start)
       const hi = nmAt(win.start + win.length - 1)
@@ -561,6 +588,7 @@ export const SpectrumView = forwardRef<HTMLCanvasElement | null, Props>(function
         for (const r of regions) {
           ctx.beginPath()
           for (let i = Math.max(0, r.a - 1); i <= Math.min(win.length - 1, r.b + 1); i++) {
+            if (!Number.isFinite(win.values[i])) continue
             const x = idxToX(i)
             const y = vToY(win.values[i])
             if (i === Math.max(0, r.a - 1)) ctx.moveTo(x, y)
@@ -662,8 +690,17 @@ export const SpectrumView = forwardRef<HTMLCanvasElement | null, Props>(function
     }
 
     // Measurement (§9): PeakArea smoothed via SmoothValue_Pow_Adaptive (speed=1)
-    const pa = updatePeakArea(win, nmMin, nmMax, n)
     const m = mouseRef.current
+    if (filterMode) {
+      // The transmittance of the curve at the cursor; without a cursor, the highest one
+      let idx = -1
+      if (m.inside) idx = Math.round(((m.x - DEST_LEFT) / nmCoeff / (nmMax - nmMin)) * n)
+      else for (let i = 0; i < win.length; i++) if (win.values[i] > (idx < 0 ? -1 : win.values[idx])) idx = i
+      const nm = m.inside ? nmStart + (m.x - DEST_LEFT) / nmCoeff : idx < 0 ? nmStart : nmAt(win.start + idx)
+      onMeasure({ mode: 'transmission', value: win.values[idx] ?? NaN, nm, peakArea: 0 })
+      return
+    }
+    const pa = updatePeakArea(win, nmMin, nmMax, n)
     if (m.inside) {
       // PrintValueAndNanometers runs anywhere inside the picture box, including x < DestLeft
       const nm = nmStart + (m.x - DEST_LEFT) / nmCoeff
@@ -674,6 +711,41 @@ export const SpectrumView = forwardRef<HTMLCanvasElement | null, Props>(function
       const localIdx = win.maxPeakIndex - win.start
       const nm = nmStart + (Math.trunc((localIdx * W) / win.length) - DEST_LEFT) / nmCoeff
       onMeasure({ mode: 'max', value: win.maxPeakValue, nm, peakArea: pa })
+    }
+
+    // Filter mode: 100 % line, stretches where the lamp is too weak, what is shown
+    function drawFilterMarks(tr: Float64Array | string | null) {
+      if (!ctx) return
+      ctx.save()
+      ctx.fillStyle = 'rgba(120,120,120,0.18)'
+      let from = 0
+      for (const r of [...runs, { a: win.length, b: win.length }]) {
+        if (r.a > from) {
+          const xa = idxToX(Math.max(0, from - 1))
+          ctx.fillRect(xa, TOP_BAND, idxToX(Math.min(win.length - 1, r.a)) - xa, destH - TOP_BAND)
+        }
+        from = r.b + 1
+      }
+      const y100 = Math.round(vToY(100)) + 0.5
+      ctx.strokeStyle = 'rgb(200,60,0)'
+      ctx.setLineDash([6, 4])
+      ctx.beginPath()
+      ctx.moveTo(DEST_LEFT, y100)
+      ctx.lineTo(W, y100)
+      ctx.stroke()
+      ctx.setLineDash([])
+      const blank = getTransState().blank
+      const when = blank ? new Date(blank.time).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : ''
+      const text = typeof tr === 'string' ? tRef.current(tr) : tRef.current('Tr_GraphBadge').replace('{time}', when)
+      ctx.font = 'bold 12px Inter, "Segoe UI", system-ui, Arial, sans-serif'
+      ctx.textAlign = 'right'
+      ctx.textBaseline = 'middle'
+      const tw = ctx.measureText(text).width
+      ctx.fillStyle = 'rgba(255,255,255,0.88)'
+      ctx.fillRect(W - tw - 20, y100 + 6, tw + 12, 20)
+      ctx.fillStyle = 'rgb(160,50,0)'
+      ctx.fillText(text, W - 14, y100 + 16)
+      ctx.restore()
     }
   }
 
@@ -760,6 +832,8 @@ export const SpectrumView = forwardRef<HTMLCanvasElement | null, Props>(function
       const mx = e.clientX - rect.left
       const my = e.clientY - rect.top
       mouseRef.current = { x: mx, y: my, inside: true }
+      // No camera frames redraw the graph while a file is shown: update the cursor readout here
+      if (getState().runtime.fileMode !== null) redrawRef.current()
 
       // Calibration point being dragged (PBox_Spectrum_MouseMove): incremental, zoom scales with visible window width
       const td = trimDragRef.current
@@ -959,6 +1033,7 @@ function drawGrid(
   maxV: number,
   destH: number,
   logK: number,
+  percent = false, // filter mode: lines and labels at round values, every 10 %
 ) {
   const pens = ['#64748b', '#a3afbf', '#d3dae3', '#e6eaf0', '#f2f4f7'] // modern theme: soft scientific grid
   ctx.font = '11px Inter, "Segoe UI", system-ui, Arial, sans-serif'
@@ -999,6 +1074,20 @@ function drawGrid(
   // multiples of 10%=Pen2, others=Pen3 — and the label every 10% is Y_To_Value at that pixel,
   // so under Log scale the lines stay evenly spaced and the labels become non-round values
   ctx.textAlign = 'right'
+  if (percent) {
+    for (let v = 0; v <= maxV; v += 10) {
+      const y = valueToY(v, maxV, destH, 0)
+      ctx.strokeStyle = pens[1]
+      ctx.beginPath()
+      ctx.moveTo(DEST_LEFT, Math.round(y) + 0.5)
+      ctx.lineTo(W, Math.round(y) + 0.5)
+      ctx.stroke()
+      ctx.fillStyle = 'black'
+      if (v > 0 && v < maxV) ctx.fillText(`${v}%`, 35, y + 4)
+    }
+    ctx.textAlign = 'left'
+    return
+  }
   for (let p = 0; p <= 100; p += 5) {
     const y = Math.round(destH - (p / 100) * (destH - 15)) + 0.5
     ctx.strokeStyle = p === 100 ? pens[0] : p % 10 === 0 ? pens[1] : pens[2]
