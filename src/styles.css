@@ -366,6 +366,26 @@ fieldset {
   cursor: default;
 }
 
+/* As high as the turntable panel beside it */
+.files-panel {
+  margin-top: 0;
+  height: 51px;
+  padding: 20px 10px 0;
+  flex-shrink: 0;
+}
+
+.files-panel > .group-box-title {
+  top: 4px;
+  right: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.files-panel > .field-row {
+  margin: 2px 0 0;
+}
+
 /* Main layout */
 .main-area {
   flex: 1;
