@@ -4,6 +4,13 @@
 
 macOS: poniżej / below · Windows: [po polsku](#windows-po-polsku) · [in English](#windows-in-english)
 
+**Przycisk w programie (PL)**: „Bridge macOS” / „Bridge Windows” w panelu obrotnicy uruchamia mostek i łączy kamerę. Instalacja raz na każdym komputerze:
+
+- macOS (Terminal): `cd ~/WebSpectrometer2.0 && git checkout main && git pull && bridge/install_button_mac.sh`
+- Windows (PowerShell, po pierwszej instalacji opisanej niżej): `powershell -ExecutionPolicy Bypass -File $HOME\WebSpectrometer2.0-main\bridge\install_button_windows.ps1`
+
+**Button in the app (EN)**: *Bridge macOS* / *Bridge Windows* in the turntable panel starts the bridge and connects the camera. Run the matching command above once on each computer. It registers the address `webspectrometer-bridge://` for your user; the address carries no data, it only starts the bridge.
+
 **PL – codzienne uruchomienie (macOS)**
 
 ```bash

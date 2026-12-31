@@ -32,6 +32,11 @@ export function VideoInputPanel() {
     return () => navigator.mediaDevices.removeEventListener('devicechange', onChange)
   }, [runtime.connected])
 
+  // Also connected from elsewhere (bridge buttons): an old message no longer applies
+  useEffect(() => {
+    if (runtime.connected) setError('')
+  }, [runtime.connected])
+
   const isPoa = settings.VideoInDevice === POA_DEVICE
   const deviceIdx = isPoa ? POA_DEVICE : Number.parseInt(settings.VideoInDevice, 10) || 0
   const needPermission = !isPoa && devicesNeedPermission(devices)

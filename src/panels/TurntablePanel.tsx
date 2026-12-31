@@ -5,6 +5,7 @@ import { ToggleButton } from '../components/ToggleButton'
 import { useT } from '../i18n'
 import { setSettings, useAppState } from '../app/store'
 import { restoreCalibration } from '../app/calRestore'
+import { cancelBridgeStart, startBridge, thisOs, useBridgeStarting, type BridgeOs } from '../app/bridgeStart'
 import { parkTurntable } from '../app/park'
 import { stopTurning, turnBy, turnToAngle, turnToNm } from '../app/drive'
 import { setLiveAxis, useLiveAxis } from '../app/liveAxis'
@@ -40,6 +41,29 @@ export function TurntableActions() {
   )
 }
 
+// Start the Player One (Neptune) bridge on this computer; the button of the other system is greyed out
+function BridgeButtons() {
+  const t = useT()
+  const starting = useBridgeStarting()
+  const os = thisOs()
+  const button = (b: BridgeOs, label: string) => (
+    <ToggleButton
+      active={starting && os === b}
+      disabled={os !== b}
+      title={t(os === b ? 'Br_Tip' : 'Br_OtherOs')}
+      onClick={() => (starting ? cancelBridgeStart() : void startBridge(b))}
+    >
+      {starting && os === b ? t('Br_Starting') : label}
+    </ToggleButton>
+  )
+  return (
+    <>
+      {button('windows', 'Bridge Windows')}
+      {button('mac', 'Bridge macOS')}
+    </>
+  )
+}
+
 function GoTo({ unit, tip, disabled, onGo }: { unit: string; tip: string; disabled: boolean; onGo: (v: number) => void }) {
   const t = useT()
   const [text, setText] = useState('')
@@ -48,7 +72,7 @@ function GoTo({ unit, tip, disabled, onGo }: { unit: string; tip: string; disabl
     if (!disabled && Number.isFinite(value)) onGo(value)
   }
   return (
-    <span style={{ display: 'inline-flex', gap: 5, alignItems: 'center' }} title={tip}>
+    <span style={{ display: 'inline-flex', gap: 3, alignItems: 'center' }} title={tip}>
       <input
         type="text"
         inputMode="decimal"
@@ -59,7 +83,7 @@ function GoTo({ unit, tip, disabled, onGo }: { unit: string; tip: string; disabl
         disabled={disabled}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => e.key === 'Enter' && go()}
-        style={{ width: 62, textAlign: 'right' }}
+        style={{ width: 50, textAlign: 'right' }}
       />
       <span>{unit}</span>
       <ToggleButton disabled={disabled || !Number.isFinite(value)} onClick={go}>
@@ -89,32 +113,31 @@ export function TurntablePanel() {
           ? { text: t('Tt_FollowLost'), color: 'rgb(190,0,0)' }
           : null
 
-  const row = { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } as const
-  const big = { fontSize: 18, fontWeight: 'bold', whiteSpace: 'nowrap' } as const
-
   return (
     <div className="group-box turntable-panel">
-      <div className="group-box-title">{t('Tp_Title')}</div>
-      {message && (
-        <div className="turntable-message" style={{ color: message.color }} title={message.text}>
-          {message.text}
-        </div>
-      )}
-      <div style={row}>
+      <div className="turntable-row">
+        <span className="turntable-title">{t('Tp_Title')}</span>
         <TurntableLink />
-        <span style={{ ...big, minWidth: 96, marginLeft: 10 }} title={st ? t('Tp_NmTip').replace('{nm}', st.nm.toFixed(2)) : undefined}>
-          {st ? trueNm(st).toFixed(2) : '—'} <span style={{ fontSize: 11, fontWeight: 'normal' }}>nm</span>
+        <span className="turntable-value" style={{ minWidth: 72 }} title={st ? t('Tp_NmTip').replace('{nm}', st.nm.toFixed(2)) : undefined}>
+          {st ? trueNm(st).toFixed(2) : '—'} <small>nm</small>
         </span>
-        <span style={{ ...big, minWidth: 72 }}>{st ? st.angle.toFixed(2) : '—'}°</span>
-        <span style={{ minWidth: 74, color: st?.moving ? 'rgb(170,100,0)' : 'var(--text-muted)' }}>
+        <span className="turntable-value" style={{ minWidth: 54 }}>
+          {st ? st.angle.toFixed(2) : '—'}°
+        </span>
+        <span style={{ minWidth: 64, color: st?.moving ? 'rgb(170,100,0)' : 'var(--text-muted)' }}>
           {st && t(st.moving ? 'Tp_Moving' : st.parked ? 'Tp_Parked' : 'Tp_Rest')}
         </span>
-        <label style={{ display: 'flex', gap: 4, alignItems: 'center' }} title={t('Tt_FollowTip')}>
+        <label style={{ display: 'flex', gap: 3, alignItems: 'center' }} title={t('Tt_FollowTip')}>
           <input type="checkbox" checked={liveAxis.on} disabled={busy} onChange={(e) => setLiveAxis(e.target.checked)} />
           {t('Tt_Follow')}
         </label>
+        {message && (
+          <span className="turntable-message" style={{ color: message.color }} title={message.text}>
+            {message.text}
+          </span>
+        )}
       </div>
-      <div style={{ ...row, marginTop: 6 }}>
+      <div className="turntable-row">
         {STEPS.map((d) => (
           <ToggleButton
             key={d}
@@ -128,7 +151,7 @@ export function TurntablePanel() {
         <button type="button" className="toggle-btn turntable-stop" disabled={!on} title={t('Tp_StopTip')} onClick={() => void stopTurning()}>
           STOP
         </button>
-        <span style={{ marginLeft: 10 }}>{t('Tp_GoTo')}</span>
+        <span style={{ marginLeft: 6 }}>{t('Tp_GoTo')}</span>
         <GoTo unit="nm" tip={t('Tp_GoNmTip')} disabled={locked} onGo={(v) => void turnToNm(v)} />
         <GoTo unit="°" tip={t('Tp_GoDegTip')} disabled={locked} onGo={(v) => void turnToAngle(v)} />
         <span style={{ flex: 1 }} />
@@ -136,6 +159,7 @@ export function TurntablePanel() {
           {t('Tp_Scan')}
         </ToggleButton>
         <TurntableActions />
+        <BridgeButtons />
       </div>
     </div>
   )
