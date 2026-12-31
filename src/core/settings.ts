@@ -41,6 +41,7 @@ export interface Settings {
   LightVisible: boolean // Web-only: Light quality window open
   ControlsVisible: boolean // Web-only: show Video input device + Filters panels (Light panel is always shown)
   TransVisible: boolean // Web-only: Transmission window open
+  TransOnGraph: boolean // Web-only: main graph shows the filter's transmittance (%) instead of the spectrum
   ResponseCorrected: boolean // Web-only: apply the halogen response correction to the spectrum
   AutoCalVisible: boolean // Web-only windows open
   LinesVisible: boolean
@@ -116,6 +117,7 @@ export const DEFAULT_SETTINGS: Settings = {
   LightVisible: false,
   ControlsVisible: false,
   TransVisible: false,
+  TransOnGraph: false,
   ResponseCorrected: false,
   AutoCalVisible: false,
   LinesVisible: false,

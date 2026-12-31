@@ -49,6 +49,29 @@ function boxAt(s: Snapshot, nm: number): number {
   return cnt ? acc / cnt : NaN
 }
 
+const finiteMean = (v: ArrayLike<number>): number => {
+  let acc = 0
+  let cnt = 0
+  for (let i = 0; i < v.length; i++) {
+    if (Number.isFinite(v[i])) {
+      acc += v[i]
+      cnt++
+    }
+  }
+  return cnt ? acc / cnt : 0
+}
+
+// Dark level at a wavelength. Outside the range of the dark snapshot (dark taken at another grating
+// position) its mean is used: the dark level belongs to the camera, not to the wavelength.
+function darkLevel(dark: Snapshot | null): (nm: number) => number {
+  if (!dark) return () => 0
+  const mean = finiteMean(dark.values)
+  return (nm) => {
+    const d = boxAt(dark, nm)
+    return Number.isFinite(d) ? d : mean
+  }
+}
+
 export function computeTransmission(sample: Snapshot, blank: Snapshot, dark: Snapshot | null): TransCurve | string {
   if (!(blank.nmMax > blank.nmMin)) return 'Err_Uncal'
   const lo = Math.ceil(Math.max(sample.nmMin, blank.nmMin))
@@ -62,16 +85,61 @@ export function computeTransmission(sample: Snapshot, blank: Snapshot, dark: Sna
   const nms: number[] = []
   const b: number[] = []
   const s: number[] = []
+  const darkAt = darkLevel(dark)
   for (let nm = lo; nm <= hi; nm++) {
-    const d = dark ? boxAt(dark, nm) : 0
+    const d = darkAt(nm)
     nms.push(nm)
-    b.push(boxAt(blank, nm) - (Number.isFinite(d) ? d : 0))
-    s.push(boxAt(sample, nm) - (Number.isFinite(d) ? d : 0))
+    b.push(boxAt(blank, nm) - d)
+    s.push(boxAt(sample, nm) - d)
   }
   const bMax = Math.max(...b.filter(Number.isFinite))
   if (!(bMax > 0)) return 'Err_NoBlank'
   const t = b.map((bv, i) => (bv >= MIN_BLANK * bMax ? Math.max(0, s[i]) / bv : NaN))
   return { nmStart: lo, t }
+}
+
+// Mean of a snapshot over nm ± half, from running sums (fast enough for every camera frame)
+function boxMeans(s: Snapshot, half: number): (nm: number) => number {
+  const n = s.values.length
+  const sums = new Float64Array(n + 1)
+  for (let i = 0; i < n; i++) sums[i + 1] = sums[i] + s.values[i]
+  const perNm = n / (s.nmMax - s.nmMin)
+  return (nm) => {
+    const f = (nm - s.nmMin) * perNm
+    if (f < 0 || f > n - 1) return NaN
+    const a = Math.max(0, Math.ceil(f - half * perNm))
+    const b = Math.min(n - 1, Math.floor(f + half * perNm))
+    return b > a ? (sums[b + 1] - sums[a]) / (b - a + 1) : valueAt(s, nm)
+  }
+}
+
+// Transmittance at every sample of the measured spectrum, for the main graph (same definition as
+// computeTransmission, but on the axis of the sample: a Sol'Ex frame of 20 nm needs more than a 1 nm
+// grid). Averaged over ±0.5 nm, less for a narrow spectrum. NaN = not measurable.
+export function transmissionOnAxis(sample: Snapshot, blank: Snapshot, dark: Snapshot | null): Float64Array | string {
+  if (!(blank.nmMax > blank.nmMin) || !(sample.nmMax > sample.nmMin)) return 'Err_Uncal'
+  const n = sample.values.length
+  const span = sample.nmMax - sample.nmMin
+  const half = Math.min(0.5, span / 400)
+  const sAt = boxMeans(sample, half)
+  const bAt = boxMeans(blank, half)
+  const dAt = dark && dark.nmMax > dark.nmMin ? boxMeans(dark, half) : null
+  const dMean = dark ? finiteMean(dark.values) : 0
+  const b = new Float64Array(n)
+  const out = new Float64Array(n)
+  let bMax = -Infinity
+  for (let i = 0; i < n; i++) {
+    const nm = sample.nmMin + (span * i) / n
+    let d = dAt ? dAt(nm) : dMean
+    if (!Number.isFinite(d)) d = dMean
+    b[i] = bAt(nm) - d
+    out[i] = sAt(nm) - d
+    if (b[i] > bMax) bMax = b[i]
+  }
+  if (bMax === -Infinity) return 'Err_NoOverlap'
+  if (!(bMax > 0)) return 'Err_NoBlank'
+  for (let i = 0; i < n; i++) out[i] = b[i] >= MIN_BLANK * bMax ? Math.max(0, out[i]) / b[i] : NaN
+  return out
 }
 
 export function tAt(c: TransCurve, nm: number): number {
@@ -147,10 +215,10 @@ export function weightCurve(blank: Snapshot, dark: Snapshot | null, response?: (
   const lo = Math.ceil(blank.nmMin)
   const hi = Math.floor(blank.nmMin + ((blank.nmMax - blank.nmMin) * (blank.values.length - 1)) / blank.values.length)
   const t: number[] = []
+  const darkAt = darkLevel(dark)
   for (let nm = lo; nm <= hi; nm++) {
-    const d = dark ? boxAt(dark, nm) : 0
     const r = response ? response(nm) : 1
-    const v = (boxAt(blank, nm) - (Number.isFinite(d) ? d : 0)) * r
+    const v = (boxAt(blank, nm) - darkAt(nm)) * r
     t.push(Number.isFinite(v) && v > 0 ? v : NaN)
   }
   return { nmStart: lo, t }

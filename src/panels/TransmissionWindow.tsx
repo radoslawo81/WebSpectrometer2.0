@@ -6,7 +6,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { FloatingWindow } from '../components/FloatingWindow'
 import { ToggleButton } from '../components/ToggleButton'
 import { useT } from '../i18n'
-import { clearDark, liveCurve, liveWeight, removeSaved, saveBlank, saveDark, saveSample, updateSaved, useTrans } from '../app/transStore'
+import { blankProblem, cancelCollect, clearBlank, clearDark, liveCurve, liveWeight, removeSaved, saveBlank, saveDark, saveSample, updateSaved, useTrans } from '../app/transStore'
+import { setSettings, useAppState } from '../app/store'
 import { FULL_SCALE } from '../app/lightStore'
 import { bandMeans, curveToCsv, daylightThrough, luminousTransmittance, swatches, tAt, type TransCurve } from '../core/transmission'
 import { downloadText } from '../core/files'
@@ -95,12 +96,18 @@ function Chart({ curves, od }: { curves: { curve: TransCurve; color: string; wid
 
 export function TransmissionWindow({ onClose }: { onClose: () => void }) {
   const t = useT()
-  const { dark, blank, saved } = useTrans()
+  const { dark, blank, saved, collecting } = useTrans()
+  const { settings } = useAppState()
   const [pos, setPos] = useState({ x: 300, y: 90 })
   const [live, setLive] = useState<TransCurve | string | null>(() => liveCurve())
   const [label, setLabel] = useState('')
   const [od, setOd] = useState(false)
   const [focus, setFocus] = useState<'live' | number>('live')
+  // Folded while the main graph shows the filter, so that the window does not cover it
+  const [details, setDetails] = useState(() => !(settings.TransOnGraph && blank))
+  useEffect(() => {
+    if (settings.TransOnGraph && blank) setDetails(false)
+  }, [settings.TransOnGraph, blank])
   const [msg, setMsg] = useState('')
 
   useEffect(() => {
@@ -129,6 +136,10 @@ export function TransmissionWindow({ onClose }: { onClose: () => void }) {
   const liveOk = live && typeof live !== 'string' ? live : null
   const focused: TransCurve | null = focus === 'live' ? liveOk : saved.find((s) => s.id === focus)?.curve ?? null
   const focusedWeight: TransCurve | null = focus === 'live' ? (blank ? liveWeight() : null) : saved.find((s) => s.id === focus)?.weight ?? null
+  const problem = blankProblem()
+  const stamp = (s: { time: number; frames: number }) =>
+    `${new Date(s.time).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}${s.frames > 1 ? ` (${t('Tr_Frames').replace('{n}', String(s.frames))})` : ''}`
+  const collectButton = (kind: 'dark' | 'blank', label: string) => (collecting?.kind === kind ? `${label} … ${collecting.frames}` : label)
   const blankSaturated = blank ? Math.max(...blank.values) >= 0.97 * FULL_SCALE : false
 
   const results = useMemo(() => {
@@ -172,17 +183,22 @@ export function TransmissionWindow({ onClose }: { onClose: () => void }) {
       <div style={{ padding: 8, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, maxHeight: 'calc(100vh - 120px)', overflowY: 'auto' }}>
         {/* Steps */}
         <div className="field-row" style={{ gap: 6, flexWrap: 'wrap' }}>
-          <ToggleButton active={!!dark} onClick={saveDark} title={t('Tr_DarkTip')}>
-            1. {t('Tr_Dark')}
+          <ToggleButton active={!!dark || collecting?.kind === 'dark'} onClick={collecting?.kind === 'dark' ? cancelCollect : saveDark} title={t('Tr_DarkTip')}>
+            1. {collectButton('dark', t('Tr_Dark'))}
           </ToggleButton>
           {dark && (
             <a href="#" onClick={(e) => (e.preventDefault(), clearDark())} style={{ fontSize: 11 }}>
               ✕
             </a>
           )}
-          <ToggleButton active={!!blank} onClick={saveBlank} title={t('Tr_BlankTip')}>
-            2. {t('Tr_Blank')}
+          <ToggleButton active={!!blank || collecting?.kind === 'blank'} onClick={collecting?.kind === 'blank' ? cancelCollect : saveBlank} title={t('Tr_BlankTip')}>
+            2. {collectButton('blank', t('Tr_Blank'))}
           </ToggleButton>
+          {blank && (
+            <a href="#" onClick={(e) => (e.preventDefault(), clearBlank())} style={{ fontSize: 11 }}>
+              ✕
+            </a>
+          )}
           <span>3.</span>
           <input className="text-box" style={{ width: 110 }} placeholder={t('Tr_LabelPh')} value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && doSave()} />
           <ToggleButton onClick={doSave} title={t('Tr_SaveTip')}>
@@ -190,6 +206,16 @@ export function TransmissionWindow({ onClose }: { onClose: () => void }) {
           </ToggleButton>
         </div>
         <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{t('Tr_Steps')}</div>
+        {(blank || dark) && (
+          <div style={{ fontSize: 11 }}>
+            {blank && `${t('Tr_Blank')}: ${stamp(blank)}`}
+            {blank && dark && ' · '}
+            {dark && `${t('Tr_Dark')}: ${stamp(dark)}`}
+          </div>
+        )}
+        <label style={{ fontWeight: 600, opacity: blank ? 1 : 0.5 }} title={t(blank ? 'Tr_GraphTip' : 'Tr_GraphTipNone')}>
+          <input type="checkbox" disabled={!blank} checked={settings.TransOnGraph && !!blank} onChange={(e) => setSettings({ TransOnGraph: e.target.checked })} /> {t('Tr_OnGraph')}
+        </label>
 
         <Chart curves={curves} od={od} />
         <div className="field-row" style={{ justifyContent: 'space-between', fontSize: 11 }}>
@@ -212,6 +238,8 @@ export function TransmissionWindow({ onClose }: { onClose: () => void }) {
         {/* Warnings */}
         <div style={{ fontSize: 11, display: 'flex', flexDirection: 'column', gap: 2 }}>
           {!blank && <span style={{ color: 'rgb(160,90,0)' }}>{t('Tr_NeedBlank')}</span>}
+          {blank && !dark && <span style={{ color: 'rgb(160,90,0)' }}>{t('Tr_WarnNoDark')}</span>}
+          {problem && <span style={{ color: 'rgb(190,0,0)' }}>{t(problem)}</span>}
           {blankSaturated && <span style={{ color: 'rgb(190,0,0)' }}>{t('Tr_WarnSat')}</span>}
           {typeof live === 'string' && <span style={{ color: 'rgb(190,0,0)' }}>{t(live)}</span>}
           {results?.range && (results.range[0] > 380 || results.range[1] < 780) && (
@@ -220,7 +248,8 @@ export function TransmissionWindow({ onClose }: { onClose: () => void }) {
         </div>
 
         {results && (
-          <>
+          <details open={details} onToggle={(e) => setDetails(e.currentTarget.open)}>
+            <summary style={{ cursor: 'pointer', marginBottom: 4 }}>{t('Tr_Details')}</summary>
             {/* Luminous transmittance & bands */}
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <tbody>
@@ -301,7 +330,7 @@ export function TransmissionWindow({ onClose }: { onClose: () => void }) {
               </div>
               <div style={{ fontSize: 10, color: '#777', marginTop: 2 }}>{t('Tr_SwatchTip')}</div>
             </fieldset>
-          </>
+          </details>
         )}
 
         {/* Saved curves */}

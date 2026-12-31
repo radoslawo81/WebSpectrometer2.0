@@ -51,7 +51,7 @@ Bez instalacji: otwórz w przeglądarce opartej na Chromium (Chrome, Edge, Opera
 **Firmware czujników**: gotowy szkic na LILYGO T-Display-S3 z odczytem na ekranie, dla AS7331 i/lub AS7265x na dowolnym złączu I2C: [firmware/tdisplay-s3-sensors](../firmware/tdisplay-s3-sensors/)
 
 **Próbki**
-- **Transmisja** okularów, filtrów i szyb: τv, kategoria okularów, blokowanie UV / HEV / IR, oddawanie barw przez soczewkę
+- **Transmisja** okularów, filtrów i szyb: lampa bez filtra zapisana jako 100 %, potem główny wykres pokazuje na żywo samą charakterystykę filtra w %; τv, kategoria okularów, blokowanie UV / HEV / IR, oddawanie barw przez soczewkę
 - **Absorbancja** (kuweta): A(λ), λmax, stężenie z prawa Beera–Lamberta lub krzywej wzorcowej
 
 **Dane**

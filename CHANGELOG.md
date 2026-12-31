@@ -2,6 +2,15 @@
 
 All notable changes of WebSpectrometer2.0. Versions before 2.0.0 were published as the fork `radoslawo81/WebSpectrometer`.
 
+## 2.17.0 – 2026-12-31
+
+- **Filter curve on the main graph** (*Transmission* window or **Filter %** under the graph): store the spectrum of a lamp without a filter as 100 %, and the whole spectrum becomes a flat line at 100 %. With a filter in the beam the graph shows only the filter, live, in % of the lamp at every wavelength, with the value at the cursor in the status bar. Wavelengths where the lamp is too weak are greyed out
+- The 100 % and dark spectra are averaged over 2 seconds (at least 5 frames) and kept after the page is closed, with the time they were taken
+- Works with files too: open the lamp spectrum, store it as 100 %, then open the spectrum with the filter (e.g. two Sol'Ex scans)
+- New warnings: no dark spectrum, wavelength axis changed since 100 % was stored, Background filter switched in between
+- The value at the cursor follows the mouse also for a spectrum opened from a file
+- A dark spectrum taken at another grating position is now used through its mean level; before it was ignored without notice
+
 ## 2.16.1 – 2026-12-28
 
 - Automatic scan: *Stop for* is now called **Collect for** (Polish: *Czas zbierania*), because it is the time in which camera frames are collected and averaged, not a pause or the exposure. Next to it the program shows about how many frames will be averaged at each position, from the exposure and the measured frame rate
