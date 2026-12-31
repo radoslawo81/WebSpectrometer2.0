@@ -9,7 +9,7 @@ import { valueToY, yToValue } from '../core/logScale'
 import { detectPeaks } from '../core/peaks'
 import { measureFwhm } from '../core/fwhm'
 import { getCompareReference } from '../app/compareStore'
-import { getTransState, graphTransmission, subscribeTrans } from '../app/transStore'
+import { getTransState, graphTransmission, liveFrames, subscribeTrans } from '../app/transStore'
 import { linesOf } from '../core/lines'
 import { identifyPeaks, secondOrderStart } from '../core/lineIdent'
 import { ghostLabel, ghostOrders, GHOST_COLOR, parseSets, SET_COLORS } from '../panels/LinesWindow'
@@ -736,7 +736,8 @@ export const SpectrumView = forwardRef<HTMLCanvasElement | null, Props>(function
       ctx.setLineDash([])
       const blank = getTransState().blank
       const when = blank ? new Date(blank.time).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : ''
-      const text = typeof tr === 'string' ? tRef.current(tr) : tRef.current('Tr_GraphBadge').replace('{time}', when)
+      const avg = liveFrames()
+      const text = typeof tr === 'string' ? tRef.current(tr) : tRef.current('Tr_GraphBadge').replace('{time}', when) + (avg ? ` · ${tRef.current('Tr_Frames').replace('{n}', `${avg.count}/${avg.size}`)}` : '')
       ctx.font = 'bold 12px Inter, "Segoe UI", system-ui, Arial, sans-serif'
       ctx.textAlign = 'right'
       ctx.textBaseline = 'middle'

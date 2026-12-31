@@ -3,6 +3,7 @@
 // lamp, exposure and geometry, so its time is shown and a changed set-up is reported.
 import { useSyncExternalStore } from 'react'
 import { computeTransmission, transmissionOnAxis, weightCurve, type Snapshot, type TransCurve } from '../core/transmission'
+import { BLOCKS, blockMeans, changeLimits, RollingAverage } from '../core/rollingAverage'
 import { responseAt } from '../core/responseCal'
 import { getLightResponse } from './lightStore'
 import { pipeline, subscribeFrame } from './engine'
@@ -11,7 +12,8 @@ import { getState, setSettings } from './store'
 const SAVED_KEY = 'webspectrometer.transmissionCurves'
 const BLANK_KEY = 'webspectrometer.transBlank'
 const DARK_KEY = 'webspectrometer.transDark'
-// The 100 % and dark spectra are the mean of the frames of COLLECT_MS, but at least COLLECT_FRAMES
+// The 100 % and dark spectra are the mean of as many frames as the live curve (setting TransAverage),
+// but at least COLLECT_FRAMES and COLLECT_MS: their noise stays in every curve measured with them
 const COLLECT_MS = 2000
 const COLLECT_FRAMES = 5
 export const CURVE_COLORS = ['#d62728', '#1f77b4', '#2ca02c', '#9467bd', '#ff7f0e', '#8c564b']
@@ -31,12 +33,13 @@ export interface StoredSnapshot extends Snapshot {
   time: number
   frames: number // averaged camera frames (1 = spectrum from a file)
   background: boolean // the Background filter was on
+  blockStd?: number[] // spread of the block means from frame to frame (core/rollingAverage)
 }
 
 interface TransState {
   dark: StoredSnapshot | null
   blank: StoredSnapshot | null
-  collecting: { kind: 'dark' | 'blank'; frames: number } | null
+  collecting: { kind: 'dark' | 'blank'; frames: number; target: number } | null
   saved: SavedCurve[]
 }
 
@@ -51,7 +54,7 @@ function loadSnapshot(key: string): StoredSnapshot | null {
 
 function persistSnapshot(key: string, s: StoredSnapshot | null) {
   try {
-    if (s) localStorage.setItem(key, JSON.stringify({ ...s, values: s.values.map((v) => Math.round(v * 10) / 10) }))
+    if (s) localStorage.setItem(key, JSON.stringify({ ...s, values: s.values.map((v) => Math.round(v * 10) / 10), noise: s.noise?.map((v) => Math.round(v * 10) / 10) }))
     else localStorage.removeItem(key)
   } catch {
     // Storage full or blocked: valid until the page is closed. Do not leave an older one behind.
@@ -118,6 +121,47 @@ function snap(): Snapshot {
   return { nmMin: pipeline.nmMin, nmMax: pipeline.nmMax, values: Array.from(pipeline.uncorrected) }
 }
 
+// ---------- Live curve: rolling average of the camera frames ----------
+
+export const TRANS_AVERAGE_OPTIONS = [1, 5, 10, 20, 50, 100]
+
+const live = new RollingAverage()
+let liveAxis: [number, number] = [0, 0]
+let limits: { blank: StoredSnapshot; dark: StoredSnapshot | null; values: Float64Array } | null = null
+
+function averageLive(): void {
+  const { runtime, settings } = getState()
+  const { blank, dark } = state
+  if (!blank || !runtime.connected || !(settings.TransVisible || settings.TransOnGraph)) {
+    live.clear()
+    return
+  }
+  if (!limits || limits.blank !== blank || limits.dark !== dark) {
+    const d = dark ? dark.values.reduce((a, b) => a + b, 0) / dark.values.length : 0
+    limits = { blank, dark, values: changeLimits(blank.values.map((v) => v - d), blank.blockStd ?? null) }
+    live.clear()
+  }
+  if (liveAxis[0] !== pipeline.nmMin || liveAxis[1] !== pipeline.nmMax) {
+    liveAxis = [pipeline.nmMin, pipeline.nmMax]
+    live.clear()
+  }
+  live.push(pipeline.uncorrected, settings.TransAverage, limits.values)
+}
+subscribeFrame(averageLive)
+
+// Frames in the live curve now and when complete (null = nothing is averaged)
+export function liveFrames(): { count: number; size: number } | null {
+  const size = getState().settings.TransAverage
+  return live.count && size > 1 ? { count: live.count, size } : null
+}
+
+// Spectrum of the sample: averaged live frames, or the spectrum of a file
+function sampleSnap(): Snapshot {
+  if (!getState().runtime.connected || !live.count) return snap()
+  // The full number of frames also while they are still coming in: the grey areas must not move
+  return { nmMin: pipeline.nmMin, nmMax: pipeline.nmMax, values: live.mean as unknown as number[], frames: getState().settings.TransAverage }
+}
+
 function store(kind: 'dark' | 'blank', s: StoredSnapshot | null) {
   persistSnapshot(kind === 'dark' ? DARK_KEY : BLANK_KEY, s)
   set(kind === 'dark' ? { dark: s, collecting: null } : { blank: s, collecting: null })
@@ -145,9 +189,14 @@ function collect(kind: 'dark' | 'blank'): void {
   pipeline.averageCounter = 0
   let first = snap()
   let sum = new Float64Array(first.values.length)
+  let squares = new Float64Array(first.values.length)
+  let blockSum = new Float64Array(BLOCKS)
+  let blockSquares = new Float64Array(BLOCKS)
   let frames = 0
   let start = performance.now()
-  set({ collecting: { kind, frames: 0 } })
+  const target = Math.max(COLLECT_FRAMES, getState().settings.TransAverage)
+  const std = (sq: Float64Array, s: Float64Array) => Array.from(sq, (x, i) => Math.sqrt(Math.max(0, x - (s[i] * s[i]) / frames) / (frames - 1)))
+  set({ collecting: { kind, frames: 0, target } })
   stopCollecting = subscribeFrame(() => {
     if (!getState().runtime.connected) {
       cancelCollect() // camera gone, or a file was opened
@@ -158,17 +207,27 @@ function collect(kind: 'dark' | 'blank'): void {
       // Wavelength axis changed (grating moved, new calibration): start again
       first = snap()
       sum = new Float64Array(v.length)
+      squares = new Float64Array(v.length)
+      blockSum = new Float64Array(BLOCKS)
+      blockSquares = new Float64Array(BLOCKS)
       frames = 0
       start = performance.now()
     }
-    for (let i = 0; i < v.length; i++) sum[i] += v[i]
+    for (let i = 0; i < v.length; i++) {
+      sum[i] += v[i]
+      squares[i] += v[i] * v[i]
+    }
+    blockMeans(v).forEach((x, k) => {
+      blockSum[k] += x
+      blockSquares[k] += x * x
+    })
     frames++
-    if (frames >= COLLECT_FRAMES && performance.now() - start >= COLLECT_MS) {
+    if (frames >= target && performance.now() - start >= COLLECT_MS) {
       stopCollecting?.()
       stopCollecting = null
-      store(kind, { nmMin: first.nmMin, nmMax: first.nmMax, values: Array.from(sum, (x) => x / frames), ...meta(), frames })
+      store(kind, { nmMin: first.nmMin, nmMax: first.nmMax, values: Array.from(sum, (x) => x / frames), noise: std(squares, sum), blockStd: std(blockSquares, blockSum), ...meta(), frames })
     } else {
-      set({ collecting: { kind, frames } })
+      set({ collecting: { kind, frames, target } })
     }
   })
 }
@@ -198,19 +257,23 @@ export function blankProblem(): string | null {
   if (getState().runtime.fileMode === null && span > 0 && off > 0.01 * span) return 'Tr_WarnAxis'
   const bg = pipeline.background !== null
   if (bg !== blank.background || (dark && dark.background !== blank.background)) return 'Tr_WarnBackground'
+  if (getState().runtime.connected) {
+    if (getState().settings.AverageEnabled) return 'Tr_WarnAverage'
+    if (blank.frames > 1 && blank.frames < getState().settings.TransAverage) return 'Tr_WarnFewFrames'
+  }
   return null
 }
 
 // Transmittance on the samples of the spectrum shown now, for the main graph (null = mode off)
 export function graphTransmission(): Float64Array | string | null {
   if (!state.blank || !getState().settings.TransOnGraph) return null
-  return transmissionOnAxis({ nmMin: pipeline.nmMin, nmMax: pipeline.nmMax, values: pipeline.uncorrected as unknown as number[] }, state.blank, state.dark)
+  return transmissionOnAxis(sampleSnap(), state.blank, state.dark)
 }
 
 // Live transmittance of the spectrum shown now against the 100 % snapshot
 export function liveCurve(): TransCurve | string | null {
   if (!state.blank) return null
-  return computeTransmission(snap(), state.blank, state.dark)
+  return computeTransmission(sampleSnap(), state.blank, state.dark)
 }
 
 // Lamp spectrum used to weight energy shares: 100 % − dark, × response correction if calibrated
