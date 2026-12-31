@@ -17,6 +17,8 @@ export interface Snapshot {
   nmMin: number
   nmMax: number
   values: number[]
+  frames?: number // averaged camera frames
+  noise?: number[] // spread (standard deviation) of a single frame at every sample
 }
 
 export interface TransCurve {
@@ -72,6 +74,27 @@ function darkLevel(dark: Snapshot | null): (nm: number) => number {
   }
 }
 
+// Where the 100 % signal is strong enough. With the noise of the lamp frames known: where the noise of T,
+// with `frames` live frames averaged, stays below MAX_NOISE. The signal is taken over a few nm, so that
+// single noisy samples do not switch the curve on and off; narrow lamp lines pass on their own strength.
+const MAX_NOISE = 0.1
+function measurable(blank: Snapshot, dark: Snapshot | null, frames: number, bMax: number): (nm: number, b: number) => boolean {
+  const noise = blank.noise
+  if (!noise || noise.length !== blank.values.length) return (_nm, b) => b >= MIN_BLANK * bMax
+  const half = (blank.nmMax - blank.nmMin) / 100
+  const bAt = boxMeans(blank, half)
+  const nAt = boxMeans({ ...blank, values: noise }, half)
+  const dAt = dark ? boxMeans(dark, half) : null
+  const dMean = dark ? finiteMean(dark.values) : 0
+  const k = Math.sqrt(1 / Math.max(1, frames) + 1 / (blank.frames ?? 1) + (dark ? 1 / (dark.frames ?? 1) : 0)) / MAX_NOISE
+  return (nm, b) => {
+    const d = dAt ? dAt(nm) : 0
+    const wide = bAt(nm) - (Number.isFinite(d) ? d : dMean)
+    const need = Math.max(MIN_BLANK * bMax, k * nAt(nm))
+    return wide >= need || b >= 1.6 * need
+  }
+}
+
 export function computeTransmission(sample: Snapshot, blank: Snapshot, dark: Snapshot | null): TransCurve | string {
   if (!(blank.nmMax > blank.nmMin)) return 'Err_Uncal'
   const lo = Math.ceil(Math.max(sample.nmMin, blank.nmMin))
@@ -94,7 +117,8 @@ export function computeTransmission(sample: Snapshot, blank: Snapshot, dark: Sna
   }
   const bMax = Math.max(...b.filter(Number.isFinite))
   if (!(bMax > 0)) return 'Err_NoBlank'
-  const t = b.map((bv, i) => (bv >= MIN_BLANK * bMax ? Math.max(0, s[i]) / bv : NaN))
+  const ok = measurable(blank, dark, sample.frames ?? 1, bMax)
+  const t = b.map((bv, i) => (bv > 0 && ok(nms[i], bv) ? Math.max(0, s[i]) / bv : NaN))
   return { nmStart: lo, t }
 }
 
@@ -138,7 +162,8 @@ export function transmissionOnAxis(sample: Snapshot, blank: Snapshot, dark: Snap
   }
   if (bMax === -Infinity) return 'Err_NoOverlap'
   if (!(bMax > 0)) return 'Err_NoBlank'
-  for (let i = 0; i < n; i++) out[i] = b[i] >= MIN_BLANK * bMax ? Math.max(0, out[i]) / b[i] : NaN
+  const ok = measurable(blank, dark, sample.frames ?? 1, bMax)
+  for (let i = 0; i < n; i++) out[i] = b[i] > 0 && ok(sample.nmMin + (span * i) / n, b[i]) ? Math.max(0, out[i]) / b[i] : NaN
   return out
 }
 

@@ -2,6 +2,12 @@
 
 All notable changes of WebSpectrometer2.0. Versions before 2.0.0 were published as the fork `radoslawo81/WebSpectrometer`.
 
+## 2.17.1 – 2026-12-31
+
+- Filter curve: **live averaging** over the last 20 frames (selectable in the *Transmission* window). The curve settles by itself, starts afresh as soon as a filter is put in or taken out, and saves no files. *Average* in the Filters panel works as before
+- The dark and 100 % spectra are averaged over the same number of frames (was 5 with a slow camera), because their noise stays in every curve
+- Wavelengths are greyed out where the noise of the result would exceed about 10 %, measured from the lamp frames, instead of only below 2 % of the lamp maximum
+
 ## 2.17.0 – 2026-12-31
 
 - **Filter curve on the main graph** (*Transmission* window or **Filter %** under the graph): store the spectrum of a lamp without a filter as 100 %, and the whole spectrum becomes a flat line at 100 %. With a filter in the beam the graph shows only the filter, live, in % of the lamp at every wavelength, with the value at the cursor in the status bar. Wavelengths where the lamp is too weak are greyed out

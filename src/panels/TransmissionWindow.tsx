@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { FloatingWindow } from '../components/FloatingWindow'
 import { ToggleButton } from '../components/ToggleButton'
 import { useT } from '../i18n'
-import { blankProblem, cancelCollect, clearBlank, clearDark, liveCurve, liveWeight, removeSaved, saveBlank, saveDark, saveSample, updateSaved, useTrans } from '../app/transStore'
+import { blankProblem, cancelCollect, clearBlank, clearDark, liveCurve, liveWeight, removeSaved, saveBlank, saveDark, saveSample, TRANS_AVERAGE_OPTIONS, updateSaved, useTrans } from '../app/transStore'
 import { setSettings, useAppState } from '../app/store'
 import { FULL_SCALE } from '../app/lightStore'
 import { bandMeans, curveToCsv, daylightThrough, luminousTransmittance, swatches, tAt, type TransCurve } from '../core/transmission'
@@ -139,7 +139,7 @@ export function TransmissionWindow({ onClose }: { onClose: () => void }) {
   const problem = blankProblem()
   const stamp = (s: { time: number; frames: number }) =>
     `${new Date(s.time).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}${s.frames > 1 ? ` (${t('Tr_Frames').replace('{n}', String(s.frames))})` : ''}`
-  const collectButton = (kind: 'dark' | 'blank', label: string) => (collecting?.kind === kind ? `${label} … ${collecting.frames}` : label)
+  const collectButton = (kind: 'dark' | 'blank', label: string) => (collecting?.kind === kind ? `${label} … ${collecting.frames}/${collecting.target}` : label)
   const blankSaturated = blank ? Math.max(...blank.values) >= 0.97 * FULL_SCALE : false
 
   const results = useMemo(() => {
@@ -215,6 +215,16 @@ export function TransmissionWindow({ onClose }: { onClose: () => void }) {
         )}
         <label style={{ fontWeight: 600, opacity: blank ? 1 : 0.5 }} title={t(blank ? 'Tr_GraphTip' : 'Tr_GraphTipNone')}>
           <input type="checkbox" disabled={!blank} checked={settings.TransOnGraph && !!blank} onChange={(e) => setSettings({ TransOnGraph: e.target.checked })} /> {t('Tr_OnGraph')}
+        </label>
+        <label title={t('Tr_AverageTip')}>
+          {t('Tr_Average')}{' '}
+          <select value={settings.TransAverage} onChange={(e) => setSettings({ TransAverage: Number(e.target.value) })}>
+            {TRANS_AVERAGE_OPTIONS.map((n) => (
+              <option key={n} value={n}>
+                {n === 1 ? t('Tr_AverageOff') : n}
+              </option>
+            ))}
+          </select>
         </label>
 
         <Chart curves={curves} od={od} />
