@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { LANGUAGES, translate, type LangCode } from '../i18n'
 import { setSettings, useAppState } from '../app/store'
 import { loadCalibrationFile, loadDataFile, saveCalibrationAs, loadIrradianceFile } from '../core/files'
+import { useTurntable } from '../app/turntable'
 import { applyTrimPreset, connectCamera, disconnectCamera } from '../app/engine'
 // 16×16 icons extracted verbatim from the VB.NET Form1.resx (Theremino Spectrometer)
 import icoLoadDataFile from './icons/loadDataFile.png'
@@ -28,6 +29,7 @@ interface MenuDef {
 
 export function MenuBar({ onAbout }: { onAbout: () => void }) {
   const { settings } = useAppState()
+  const turntable = useTurntable()
   const lang = settings.Language as LangCode
   const t = (k: string) => translate(lang, k)
   const [open, setOpen] = useState<string | null>(null)
@@ -87,6 +89,8 @@ export function MenuBar({ onAbout }: { onAbout: () => void }) {
           {item(t('Menu_Mosaic'), () => setSettings({ MosaicVisible: true }), settings.MosaicVisible)}
           {item(t('Menu_Grating'), () => setSettings({ GratingVisible: true }), settings.GratingVisible)}
           {item(t('Menu_Tilt'), () => setSettings({ TiltVisible: true }), settings.TiltVisible)}
+          {turntable.known &&
+            item(t('Menu_Turntable'), () => setSettings({ TurntableVisible: !settings.TurntableVisible }), settings.TurntableVisible)}
           {item(t('Menu_Sensors'), () => setSettings({ SensorsVisible: true }), settings.SensorsVisible)}
           <div className="menu-separator" />
           {sub(

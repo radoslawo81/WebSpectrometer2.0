@@ -17,6 +17,7 @@ import { HdrWindow } from '../panels/HdrWindow'
 import { StackWindow } from '../panels/StackWindow'
 import { MosaicWindow } from '../panels/MosaicWindow'
 import { GratingWindow } from '../panels/GratingWindow'
+import { TurntablePanel, useTurntablePanelVisible } from '../panels/TurntablePanel'
 import { TiltWindow } from '../panels/TiltWindow'
 import { SensorsWindow } from '../panels/SensorsWindow'
 import { ReportWindow } from '../panels/ReportWindow'
@@ -39,6 +40,7 @@ import aboutLogo from './icons/aboutLogo.png'
 
 export function App() {
   const { settings } = useAppState()
+  const turntablePanel = useTurntablePanelVisible()
   const [measure, setMeasure] = useState<SpectrumMeasure | null>(null)
   const [showAbout, setShowAbout] = useState(false)
   const [showVideoControls, setShowVideoControls] = useState(false)
@@ -134,6 +136,7 @@ export function App() {
                 </div>
               )}
             </div>
+            {turntablePanel && <TurntablePanel />}
           </div>
         </div>
         <div className="spectrum-area">

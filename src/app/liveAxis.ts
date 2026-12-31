@@ -126,10 +126,11 @@ export function setLiveAxis(on: boolean): void {
   follow()
 }
 
-// Ask for the position also outside a scan (which asks by itself): the knob can be turned at any time
+// Ask for the position also outside a scan (which asks by itself): the knob can be turned at any time,
+// and the turntable panel shows the position also when the axis does not follow it
 async function poll(): Promise<void> {
   let wait = POLL_REST
-  if (state.on && getTurntable().phase === 'on' && !getScanState().running) {
+  if (getTurntable().phase === 'on' && !getScanState().running) {
     const before = getTurntable().status?.nm
     try {
       const s = await turntableCommand('?', 2)

@@ -2,6 +2,13 @@
 
 All notable changes of WebSpectrometer2.0. Versions before 2.0.0 were published as the fork `radoslawo81/WebSpectrometer`.
 
+## 2.18.0 – 2026-12-31
+
+- **Turntable panel on the main screen**, under *Light quality* and *Sensor samples*: connection, position in nm and degrees, turning by ±0.02 / 0.1 / 1°, *Go to* a wavelength or an angle, **STOP**, *Restore calibration* and *Park*. Until now these were spread over the mosaic window, the toolbar and the turntable's own web page
+- The panel appears once a turntable has been set up; *Tools → Turntable panel* hides it, and the two buttons then return to the toolbar. The settings of the automatic scan stay in the mosaic window (button *Scan…*)
+- **Bridge Windows** and **Bridge macOS** buttons next to *Park* start the Player One (Neptune) bridge on the computer and connect the camera. Needs a one-time setup (`bridge/install_button_mac.sh` or `bridge/install_button_windows.ps1`); the program shows the command
+- Parking can be stopped
+
 ## 2.17.1 – 2026-12-31
 
 - Filter curve: **live averaging** over the last 20 frames (selectable in the *Transmission* window). The curve settles by itself, starts afresh as soon as a filter is put in or taken out, and saves no files. *Average* in the Filters panel works as before

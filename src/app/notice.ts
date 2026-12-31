@@ -3,12 +3,13 @@
 import { useSyncExternalStore } from 'react'
 
 export interface Notice {
-  kind: 'ok' | 'error'
+  kind: 'ok' | 'error' | 'info'
   keys: string[] // sentences, shown one after another
   vars: Record<string, string>
+  copy?: string // command shown below the text, with a button that copies it
 }
 
-const OK_MS = 10000 // a success message closes by itself, an error stays until dismissed
+const OK_MS = 10000 // a success message closes by itself, the others stay until dismissed
 
 let notice: Notice | null = null
 let timer: ReturnType<typeof setTimeout> | undefined

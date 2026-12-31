@@ -7,7 +7,9 @@ import { useAppState } from '../app/store'
 import { subscribeRawFrame } from '../app/engine'
 import { useGrating } from '../app/gratingStore'
 import { calibrateScan, DEFAULT_SCAN, exposureMs, scanGeometry, setScanConfig, startScan, stopScan, useScan } from '../app/scanStore'
-import { configureTurntable, connectTurntable, disconnectTurntable, useTurntable } from '../app/turntable'
+import { useTurntable } from '../app/turntable'
+import { TurntableLink } from './TurntableLink'
+import { useTurntablePanelVisible } from './TurntablePanel'
 import { setLiveAxis, useLiveAxis } from '../app/liveAxis'
 import { expectedFrames, planScan, scanOverlap } from '../core/scan'
 
@@ -59,6 +61,7 @@ export function ScanSection({ frames, scanned }: { frames: number; scanned: bool
   const t = useT()
   const { runtime } = useAppState()
   const tt = useTurntable()
+  const panel = useTurntablePanelVisible() // the connection is set there
   const scan = useScan()
   const liveAxis = useLiveAxis()
   const { fit, setup } = useGrating()
@@ -95,43 +98,25 @@ export function ScanSection({ frames, scanned }: { frames: number; scanned: bool
 
       <div className="field-row" style={row}>
         <span>{t('Tt_Label')}</span>
-        {(['wifi', 'usb'] as const).map((l) => (
-          <ToggleButton key={l} active={tt.link === l} disabled={tt.phase !== 'off'} onClick={() => configureTurntable({ link: l })} title={t(`Tt_${l}Tip`)}>
-            {l === 'wifi' ? 'Wi-Fi' : 'USB'}
-          </ToggleButton>
-        ))}
-        {tt.link === 'wifi' && (
-          <input
-            type="text"
-            value={tt.host}
-            disabled={tt.phase !== 'off'}
-            onChange={(e) => configureTurntable({ host: e.target.value })}
-            style={{ width: 120 }}
-            title={t('Tt_HostTip')}
-          />
-        )}
-        {tt.phase === 'on' ? (
-          <ToggleButton active disabled={scan.running || scan.checking} onClick={() => void disconnectTurntable()}>
-            {t('Tt_Disconnect')}
-          </ToggleButton>
-        ) : (
-          <ToggleButton disabled={tt.phase === 'connecting'} onClick={() => void connectTurntable()}>
-            {t('Tt_Connect')}
-          </ToggleButton>
-        )}
+        {!panel && <TurntableLink />}
+        {panel && !st && <span style={{ ...small, color: 'var(--text-muted)' }}>{t('Tp_InPanel')}</span>}
         {st && (
           <span style={{ ...small, color: green }}>
             {st.nm.toFixed(2)} nm · {st.angle.toFixed(2)}°
           </span>
         )}
       </div>
-      {tt.phase === 'connecting' && <div style={{ ...small, color: amber }}>{t(tt.link === 'wifi' ? 'Tt_WaitWifi' : 'Tt_WaitUsb')}</div>}
-      <label style={{ display: 'flex', gap: 4, alignItems: 'center' }} title={t('Tt_FollowTip')}>
-        <input type="checkbox" checked={liveAxis.on} disabled={scan.running || scan.checking} onChange={(e) => setLiveAxis(e.target.checked)} />
-        {t('Tt_Follow')}
-      </label>
-      {liveAxis.lost && <div style={{ ...small, color: red }}>{t('Tt_FollowLost')}</div>}
-      {tt.error && <div style={{ ...small, color: red }}>{t(tt.error)}</div>}
+      {!panel && (
+        <>
+          {tt.phase === 'connecting' && <div style={{ ...small, color: amber }}>{t(tt.link === 'wifi' ? 'Tt_WaitWifi' : 'Tt_WaitUsb')}</div>}
+          <label style={{ display: 'flex', gap: 4, alignItems: 'center' }} title={t('Tt_FollowTip')}>
+            <input type="checkbox" checked={liveAxis.on} disabled={scan.running || scan.checking} onChange={(e) => setLiveAxis(e.target.checked)} />
+            {t('Tt_Follow')}
+          </label>
+          {liveAxis.lost && <div style={{ ...small, color: red }}>{t('Tt_FollowLost')}</div>}
+          {tt.error && <div style={{ ...small, color: red }}>{t(tt.error)}</div>}
+        </>
+      )}
 
       <div className="field-row" style={{ ...row, ...(scan.running ? { opacity: 0.5, pointerEvents: 'none' } : {}) }}>
         <span title={t('Sc_RangeTip')}>{t('Sc_Range')}</span>

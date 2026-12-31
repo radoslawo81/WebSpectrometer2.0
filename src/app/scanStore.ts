@@ -176,7 +176,7 @@ export function checkCamera(): void {
   if (!runtime.connected || runtime.fileMode !== null || settings.SensorType !== 'WebCam') throw new ScanError('Sc_ErrCamera')
 }
 
-function checkStop(): void {
+export function checkStop(): void {
   if (stopRequested) throw new Stopped()
 }
 
