@@ -19,7 +19,8 @@ function cameraErrorKey(e: unknown): string {
   return 'Msg_CameraError'
 }
 
-export function VideoInputPanel() {
+// `onToggleControls`: shows the button of the video controls window (Options on)
+export function VideoInputPanel({ controlsOpen, onToggleControls }: { controlsOpen: boolean; onToggleControls?: () => void }) {
   const { settings, runtime } = useAppState()
   const t = useT()
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([])
@@ -63,8 +64,15 @@ export function VideoInputPanel() {
     }
   }
 
+  const poaControls = isPoa && runtime.connected
+  const controlsButton = onToggleControls && (
+    <ToggleButton active={controlsOpen} onClick={onToggleControls} style={{ flex: 1, whiteSpace: 'normal', lineHeight: 1.25, padding: '4px 6px' }}>
+      {t('Btn_VideoInControls')}
+    </ToggleButton>
+  )
+
   return (
-    <div className="group-box">
+    <div className="group-box" style={{ flex: 1 }}>
       <div className="group-box-title">{t('GroupBox_VideoInDevice')}</div>
       <div className="field-row">
         <select
@@ -94,7 +102,7 @@ export function VideoInputPanel() {
         <div style={{ flex: 1 }} />
         <ConnectButton connect={connect} />
       </div>
-      {isPoa && runtime.connected && <PoaControls />}
+      {poaControls ? <PoaControls>{controlsButton}</PoaControls> : controlsButton && <div className="field-row">{controlsButton}</div>}
       {error && <div style={{ color: 'rgb(190,0,0)', fontSize: 11, marginTop: 2 }}>{error}</div>}
     </div>
   )

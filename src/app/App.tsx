@@ -4,7 +4,6 @@ import { MenuBar } from '../menu/MenuBar'
 import { TopBar } from '../toolbar/TopBar'
 import { VideoInputPanel } from '../panels/VideoInputPanel'
 import { SerialPortPanel, SensorPanel } from '../panels/SerialPanels'
-import { VideoOptionsPanel } from '../panels/VideoOptionsPanel'
 import { VideoControlsWindow } from '../panels/VideoControlsWindow'
 import { CompareWindow } from '../panels/CompareWindow'
 import { LightWindow } from '../panels/LightWindow'
@@ -102,15 +101,10 @@ export function App() {
           {controlsOn && (
             <div className="panels-left">
               {settings.SensorType === 'WebCam' ? (
-                <>
-                  <VideoInputPanel />
-                  {optionsOn && (
-                    <VideoOptionsPanel
-                      controlsOpen={showVideoControls}
-                      onToggleControls={() => setShowVideoControls((v) => !v)}
-                    />
-                  )}
-                </>
+                <VideoInputPanel
+                  controlsOpen={showVideoControls}
+                  onToggleControls={optionsOn ? () => setShowVideoControls((v) => !v) : undefined}
+                />
               ) : (
                 <>
                   <SerialPortPanel />

@@ -2,6 +2,11 @@
 
 All notable changes of WebSpectrometer2.0. Versions before 2.0.0 were published as the fork `radoslawo81/WebSpectrometer`.
 
+## 2.18.1 – 2026-12-31
+
+- **More room for the graph**: with a Player One camera connected the graph starts about 110 pixels higher. The *Video input controls* button moved into the *Video input device* panel, beside gain and offset, and that panel is now as high as *Filters*
+- The file name panel is one row, as high as the turntable panel; the note about dropping files is its tooltip
+
 ## 2.18.0 – 2026-12-31
 
 - **Turntable panel on the main screen**, under *Light quality* and *Sensor samples*: connection, position in nm and degrees, turning by ±0.02 / 0.1 / 1°, *Go to* a wavelength or an angle, **STOP**, *Restore calibration* and *Park*. Until now these were spread over the mosaic window, the toolbar and the turntable's own web page

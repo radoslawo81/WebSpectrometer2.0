@@ -6,8 +6,9 @@ export function FilesPanel() {
   const { settings } = useAppState()
   const t = useT()
 
+  // The original program has a path box here; the Web version takes dropped files (hint in the tooltip)
   return (
-    <div className="group-box">
+    <div className="group-box files-panel" title={t('Msg_DropHint')}>
       <div className="group-box-title">{t('GroupBox_SaveImage')}</div>
       <div className="field-row">
         <input
@@ -20,10 +21,6 @@ export function FilesPanel() {
           <option value="JPG">JPG</option>
           <option value="PNG">PNG</option>
         </select>
-      </div>
-      <div className="field-row" style={{ color: 'var(--text-muted)' }}>
-        {/* The original program has a path box here; the Web version shows a drag-and-drop hint */}
-        <span>{t('Msg_DropHint')}</span>
       </div>
     </div>
   )

@@ -1,10 +1,11 @@
 // Player One camera settings (through the local bridge): exposure in ms, gain, offset, sensor info
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { camera } from '../app/engine'
 import { useT } from '../i18n'
 import { NumericBox } from '../components/NumericBox'
 
-export function PoaControls() {
+// `children`: placed in the free space beside gain and offset
+export function PoaControls({ children }: { children?: ReactNode }) {
   const t = useT()
   const [, force] = useState(0)
   const bridge = camera.poa
@@ -22,7 +23,7 @@ export function PoaControls() {
   const exp = info.exposureUs
   const gain = info.gain
   const offset = info.offset
-  const row = { gap: 6, alignItems: 'center', fontSize: 11 } as const
+  const row = { gap: 6, alignItems: 'center', fontSize: 11, margin: '1px 0' } as const
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginTop: 4, borderTop: '1px solid var(--border, #ccc)', paddingTop: 4 }}>
@@ -51,18 +52,23 @@ export function PoaControls() {
           )}
         </div>
       )}
-      {gain && (
-        <div className="field-row" style={row}>
-          <span style={{ width: 70 }}>{t('Poa_Gain')}</span>
-          <NumericBox value={gain.value} min={gain.min} max={gain.max} defaultValue={gain.default} width={80} onChange={(g) => bridge.set({ gain: g })} />
+      <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+          {gain && (
+            <div className="field-row" style={row}>
+              <span style={{ width: 70 }}>{t('Poa_Gain')}</span>
+              <NumericBox value={gain.value} min={gain.min} max={gain.max} defaultValue={gain.default} width={80} onChange={(g) => bridge.set({ gain: g })} />
+            </div>
+          )}
+          {offset && (
+            <div className="field-row" style={row}>
+              <span style={{ width: 70 }}>{t('Poa_Offset')}</span>
+              <NumericBox value={offset.value} min={offset.min} max={offset.max} defaultValue={offset.default} width={80} onChange={(o) => bridge.set({ offset: o })} />
+            </div>
+          )}
         </div>
-      )}
-      {offset && (
-        <div className="field-row" style={row}>
-          <span style={{ width: 70 }}>{t('Poa_Offset')}</span>
-          <NumericBox value={offset.value} min={offset.min} max={offset.max} defaultValue={offset.default} width={80} onChange={(o) => bridge.set({ offset: o })} />
-        </div>
-      )}
+        {children && <div style={{ flex: 1, display: 'flex', minWidth: 0 }}>{children}</div>}
+      </div>
     </div>
   )
 }
