@@ -53,6 +53,7 @@ export interface Settings {
   MosaicVisible: boolean // Web-only: spectrum mosaic (stitching) window open
   GratingVisible: boolean // Web-only: grating model (calibration from the scale ring angle) window open
   TiltVisible: boolean // Web-only: tilt of the spectral lines window open
+  TurntableVisible: boolean // Web-only: turntable panel on the main screen (once a turntable was set up)
   SensorsVisible: boolean // Web-only: sensor board window (AS7331 UV + AS7265x triad)
   SensorOverlay: boolean // Web-only: live sensor channels drawn over the main graph
   TriadCorr: string // Web-only: JSON of the AS7265x channel correction (see core/triadCorr), '' = none
@@ -130,6 +131,7 @@ export const DEFAULT_SETTINGS: Settings = {
   MosaicVisible: false,
   GratingVisible: false,
   TiltVisible: false,
+  TurntableVisible: true,
   SensorsVisible: false,
   SensorOverlay: false,
   SensorOverlayFit: true,

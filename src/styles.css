@@ -288,6 +288,35 @@ fieldset {
   border-radius: var(--radius);
 }
 
+/* Turntable panel under the light / samples panels */
+.turntable-panel {
+  flex: 1 0 auto;
+}
+
+/* In the title line, so that a message does not push the graph down */
+.turntable-message {
+  position: absolute;
+  top: 5px;
+  left: 170px;
+  right: 10px;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.turntable-stop:not(:disabled) {
+  background: rgb(190, 0, 0);
+  border-color: rgb(150, 0, 0);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.turntable-panel .toggle-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* Main layout */
 .main-area {
   flex: 1;
